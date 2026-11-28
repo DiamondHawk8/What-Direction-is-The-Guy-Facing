@@ -15,8 +15,20 @@
         "ITSAppUsesNonExemptEncryption": false
       }
     },
-    "android": { "package": "com.josephisaac.wditgf" },
-    "plugins": ["expo-dev-client"],
-    "web": { "favicon": "./assets/favicon.png" }
+    "android": {
+      "package": "com.josephisaac.wditgf"
+    },
+    "plugins": [
+      "expo-dev-client"
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "74f85af5-19dd-4974-bc13-80c4567ab6f1"
+      }
+    },
+    "owner": "diamondhawk8"
   }
 }

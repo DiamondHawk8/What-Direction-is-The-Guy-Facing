@@ -33,8 +33,7 @@ function devicePath(deviceId: string): string {
   return 'v1/devices/' + encodeURIComponent(deviceId);
 }
 
-// Proposed contract documented in docs/ACCOUNT_API.md. No login provider or
-// server is invented here: the caller supplies an existing account access token.
+
 export class AccountApi {
   private readonly baseUrl: string;
   private readonly token: string;

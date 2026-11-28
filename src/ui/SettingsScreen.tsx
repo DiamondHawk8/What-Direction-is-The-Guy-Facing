@@ -2,6 +2,9 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { Snapshot } from '../core/viewer.ts';
 import type { LayoutId, ThemeId } from '../core/preferences.ts';
 import type { MotionProfile } from '../sources/motion.ts';
+import type { SourceDescription } from '../core/source.ts';
+import type { SourceController } from '../useSources.ts';
+import { SourceSettings } from './SourceSettings.tsx';
 import { useAppearance } from './AppearanceProvider.tsx';
 import { AppText, Button, commonStyles, DetailRow, SectionTitle } from './components.tsx';
 import { palettes } from './theme.ts';
@@ -21,17 +24,17 @@ const motionOptions: { id: MotionProfile; label: string }[] = [
 
 type SettingsProps = {
   view: Snapshot;
-  profile: MotionProfile;
-  onProfile: (profile: MotionProfile) => void;
-  onPause: () => void;
-  onResume: () => void;
+  source: SourceDescription;
+  sources: SourceController;
 };
 
-export function SettingsScreen({ view, profile, onProfile, onPause, onResume }: SettingsProps) {
+export function SettingsScreen({ view, source, sources }: SettingsProps) {
+  const { profile, changeProfile: onProfile, pause: onPause, resume: onResume } = sources;
   const { palette, preferences, dispatch } = useAppearance();
   const { colors } = palette;
   return (
     <ScrollView contentContainerStyle={commonStyles.page} testID="settings-page">
+      <SourceSettings sources={sources} view={view} />
       <View style={commonStyles.section}>
         <SectionTitle>Appearance</SectionTitle>
         <View style={styles.options}>
@@ -75,7 +78,7 @@ export function SettingsScreen({ view, profile, onProfile, onPause, onResume }: 
         </View>
       </View>
 
-      <View style={[styles.section, { borderColor: colors.border }]}>
+      {sources.active.kind === 'simulation' && <View style={[styles.section, { borderColor: colors.border }]}>
         <SectionTitle>Simulator movement</SectionTitle>
         <View style={styles.options}>
           {motionOptions.map(option => (
@@ -97,14 +100,14 @@ export function SettingsScreen({ view, profile, onProfile, onPause, onResume }: 
           <Button label="Pause samples" onPress={onPause} secondary disabled={view.connection !== 'connected'} />
           <Button label="Resume samples" onPress={onResume} secondary disabled={view.connection !== 'connected'} />
         </View>
-        <AppText accessibilityLiveRegion="polite" style={[styles.note, { color: colors.secondary }]}>{readingStatus(view.state).label}</AppText>
+        <AppText accessibilityLiveRegion="polite" style={[styles.note, { color: colors.secondary }]}>{readingStatus(view.state, source).label}</AppText>
         <AppText style={[styles.note, { color: colors.secondary }]}>Pausing samples expires the heading after three seconds. The connection stays active.</AppText>
-      </View>
+      </View>}
 
       <View style={[styles.section, { borderColor: colors.border }]}>
         <SectionTitle>About this prototype</SectionTitle>
         <DetailRow label="Version" value="0.1.0" />
-        <DetailRow label="Source" value="Local simulator" />
+        <DetailRow label="Source" value={source.label} />
         <AppText style={[styles.note, { color: colors.secondary }]}>
           Swipe left or right to change pages, or use the bottom tabs. Appearance choices last for this app session only.
         </AppText>

@@ -3,9 +3,8 @@ import type { ReactNode } from 'react';
 import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import * as Crypto from 'expo-crypto';
-import { SimulatorFeed } from '../sources/simulator.ts';
-import type { MotionProfile } from '../sources/motion.ts';
+import { useSources } from '../useSources.ts';
+import { activitySourceLabel, describeSource } from '../core/source.ts';
 import { useViewer } from '../useViewer.ts';
 import { useActivity } from '../useActivity.ts';
 import { useAppearance } from './AppearanceProvider.tsx';
@@ -16,8 +15,6 @@ import { ActivityScreen } from './ActivityScreen.tsx';
 import { SettingsScreen } from './SettingsScreen.tsx';
 import { tabs, tabAfterSwipe } from './navigation.ts';
 
-const DEVICE_ID = 'demo-001';
-
 export type AppShellProps = {
   headerAction?: ReactNode;
   renderActivityDetails?: (details: ReactNode) => ReactNode;
@@ -27,26 +24,20 @@ export function AppShell({ headerAction, renderActivityDetails }: AppShellProps)
   const { palette } = useAppearance();
   const { colors } = palette;
   const [activeTab, setActiveTab] = useState(0);
-  const [profile, setProfile] = useState<MotionProfile>('everyday');
-  // Navigation and visual previews never restart the source or reset telemetry.
-  const feed = useMemo(() => new SimulatorFeed(DEVICE_ID, () => Crypto.randomUUID()), []);
-  const view = useViewer(feed, DEVICE_ID);
-  const { activity, resetActivity } = useActivity(view);
+  const sources = useSources();
+  const { active } = sources;
+  const view = useViewer(active.feed, active.deviceId);
+  const source = describeSource(active.kind, view.sample?.source);
+  const { activity, resetActivity } = useActivity(view, active.scope);
   const swipe = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, gesture) =>
       Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.8,
     onPanResponderRelease: (_, gesture) => {
-      // React Native reuses gesture state after this callback. Capture values
-      // before React runs the state updater.
+      // React Native reuses gesture state after this callback. Capture values before React runs the state updater.
       const { dx, dy } = gesture;
       setActiveTab(current => tabAfterSwipe(current, dx, dy));
     },
   }), []);
-
-  function changeProfile(next: MotionProfile) {
-    feed.setMotionProfile(next);
-    setProfile(next);
-  }
 
   return (
     <View style={[styles.backdrop, { backgroundColor: colors.background }]}>
@@ -58,20 +49,18 @@ export function AppShell({ headerAction, renderActivityDetails }: AppShellProps)
           </AppText>
           <View style={styles.headerActions}>
             <View style={[styles.demo, { borderColor: colors.border }]}>
-              <AppText style={[styles.demoText, { color: colors.secondary }]}>SIMULATOR</AppText>
+              <AppText style={[styles.demoText, { color: colors.secondary }]}>{source.badge}</AppText>
             </View>
             {headerAction}
           </View>
         </View>
 
         <View style={styles.content} {...swipe.panHandlers} testID="page-content">
-          {activeTab === 0 && <ViewerScreen view={view} />}
-          {activeTab === 1 && <ActivityScreen activity={activity} onReset={resetActivity} renderDetails={renderActivityDetails} />}
+          {activeTab === 0 && <ViewerScreen view={view} source={source} />}
+          {activeTab === 1 && <ActivityScreen activity={activity} sourceLabel={activitySourceLabel(activity, active.kind)} deviceId={active.deviceId} onReset={resetActivity} renderDetails={renderActivityDetails} />}
           {activeTab === 2 && (
             <SettingsScreen
-              view={view} profile={profile} onProfile={changeProfile}
-              onPause={() => feed.setScenario('paused')}
-              onResume={() => feed.setScenario('live')}
+              view={view} source={source} sources={sources}
             />
           )}
         </View>

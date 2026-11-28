@@ -28,8 +28,10 @@ function HistoryChart({ headings }: { headings: number[] }) {
   );
 }
 
-export function ActivityScreen({ activity, onReset, renderDetails = details => details }: {
+export function ActivityScreen({ activity, sourceLabel, deviceId, onReset, renderDetails = details => details }: {
   activity: Activity;
+  sourceLabel: string;
+  deviceId: string;
   onReset: () => void;
   renderDetails?: (details: ReactNode) => ReactNode;
 }) {
@@ -37,7 +39,7 @@ export function ActivityScreen({ activity, onReset, renderDetails = details => d
   const { colors } = palette;
   return (
     <ScrollView contentContainerStyle={commonStyles.page} testID="activity-page">
-      <AppText style={[commonStyles.body, { color: colors.secondary }]}>This app session · Simulated readings</AppText>
+      <AppText style={[commonStyles.body, { color: colors.secondary }]}>{deviceId} · {sourceLabel}</AppText>
       <View style={[styles.summary, { borderColor: colors.border }]}>
         <View style={styles.metric}>
           <SectionTitle>Most faced</SectionTitle>
@@ -88,7 +90,7 @@ export function ActivityScreen({ activity, onReset, renderDetails = details => d
         </>
       )}
       <Button label="Reset session statistics" onPress={onReset} secondary disabled={activity.samples === 0} />
-      <AppText style={[styles.note, { color: colors.secondary }]}>Stored in memory only. Closing the app clears this session.</AppText>
+      <AppText style={[styles.note, { color: colors.secondary }]}>Stored in memory only. Changing source or device starts new statistics.</AppText>
     </ScrollView>
   );
 }

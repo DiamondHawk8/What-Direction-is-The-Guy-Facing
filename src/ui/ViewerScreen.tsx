@@ -1,5 +1,6 @@
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { Snapshot } from '../core/viewer.ts';
+import type { SourceDescription } from '../core/source.ts';
 import { useAppearance } from './AppearanceProvider.tsx';
 import { AppText, commonStyles, DetailRow } from './components.tsx';
 import { Compass } from './Compass.tsx';
@@ -7,11 +8,11 @@ import { GuyHologram } from './hologram/GuyHologram.tsx';
 import { HeadingReading } from './HeadingReading.tsx';
 import { formatAge, readingStatus } from './viewerPresentation.ts';
 
-export function ViewerScreen({ view }: { view: Snapshot }) {
+export function ViewerScreen({ view, source }: { view: Snapshot; source: SourceDescription }) {
   const { palette, preferences } = useAppearance();
   const { height } = useWindowDimensions();
   const { colors } = palette;
-  const status = readingStatus(view.state);
+  const status = readingStatus(view.state, source);
   const statusColor = status.tone === 'positive' ? colors.accent
     : status.tone === 'error' ? colors.error
     : status.tone === 'warning' ? colors.warning : colors.secondary;
@@ -47,11 +48,15 @@ export function ViewerScreen({ view }: { view: Snapshot }) {
 
       <HeadingReading view={view} />
       <View style={styles.details}>
+        <DetailRow label="Source" value={source.label} />
         <DetailRow label="Connection" value={view.connection} />
         <DetailRow label="Last usable update" value={formatAge(view.ageMs)} />
       </View>
       {view.state !== 'LIVE' && (
         <AppText style={[commonStyles.body, { color: colors.secondary }]}>{status.description}</AppText>
+      )}
+      {!!view.detail && view.state !== 'LIVE' && (
+        <AppText style={[commonStyles.body, { color: colors.secondary }]}>{view.detail}</AppText>
       )}
     </ScrollView>
   );

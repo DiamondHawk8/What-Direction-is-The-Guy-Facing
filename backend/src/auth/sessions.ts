@@ -1,5 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
+import { queueRevocations } from '../broker/jobs.js';
+import { transaction } from '../db/pool.js';
 import { HttpError } from '../httpError.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 
@@ -58,14 +60,15 @@ export class AccountSessions {
     };
   }
 
-  async authenticate(authorization?: string): Promise<AccountSession> {
+  async authenticate(authorization?: string, operation: 'authenticate' | 'logout' = 'authenticate'): Promise<AccountSession> {
     const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization ?? '')?.[1];
     if (!token) throw new HttpError(401, 'Sign in to continue.');
     const { rows } = await this.db.query<{ id: string; user_id: string; login: string; expires_at: Date }>(
       `SELECT sessions.id, sessions.user_id, users.login, sessions.expires_at
        FROM account_sessions AS sessions JOIN users ON users.id = sessions.user_id
-       WHERE sessions.token_hash = $1 AND sessions.revoked_at IS NULL AND sessions.expires_at > now()`,
-      [tokenHash(token)],
+       WHERE sessions.token_hash = $1 AND sessions.expires_at > now()
+         AND (sessions.revoked_at IS NULL OR $2::boolean)`,
+      [tokenHash(token), operation === 'logout'],
     );
     const row = rows[0];
     if (!row) throw new HttpError(401, 'Sign in to continue.');
@@ -73,6 +76,12 @@ export class AccountSessions {
   }
 
   async logout(session: AccountSession): Promise<void> {
-    await this.db.query('UPDATE account_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [session.id]);
+    await transaction(this.db, async client => {
+      await client.query(
+        'UPDATE account_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL',
+        [session.id],
+      );
+      await queueRevocations(client, { sessionId: session.id });
+    });
   }
 }

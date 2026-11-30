@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
+import { queueRevocations } from './broker/jobs.js';
 import { transaction } from './db/pool.js';
 import { HttpError } from './httpError.js';
 
@@ -39,6 +40,7 @@ export class DeviceStore {
        FROM devices
        LEFT JOIN device_shares
          ON device_shares.device_id = devices.id AND device_shares.viewer_id = $1
+         AND device_shares.revoked_at IS NULL
        WHERE devices.owner_id = $1 OR device_shares.id IS NOT NULL
        ORDER BY devices.id`,
       [accountId],
@@ -51,7 +53,7 @@ export class DeviceStore {
       await this.requireOwner(client, deviceId, accountId);
       const { rows } = await client.query<Share>(
         `SELECT id, viewer_id AS "viewerId"
-         FROM device_shares WHERE device_id = $1 ORDER BY created_at, id`,
+         FROM device_shares WHERE device_id = $1 AND revoked_at IS NULL ORDER BY created_at, id`,
         [deviceId],
       );
       return rows;
@@ -65,7 +67,7 @@ export class DeviceStore {
       await this.requireUser(client, viewerId, 'Viewer account not found.');
       await client.query(
         `INSERT INTO device_shares (id, device_id, viewer_id) VALUES ($1, $2, $3)
-         ON CONFLICT (device_id, viewer_id) DO NOTHING`,
+         ON CONFLICT (device_id, viewer_id) WHERE revoked_at IS NULL DO NOTHING`,
         [randomUUID(), deviceId, viewerId],
       );
     });
@@ -75,15 +77,16 @@ export class DeviceStore {
     await transaction(this.db, async client => {
       await this.requireOwner(client, deviceId, accountId);
       const { rowCount } = await client.query(
-        'DELETE FROM device_shares WHERE device_id = $1 AND id = $2',
+        'UPDATE device_shares SET revoked_at = COALESCE(revoked_at, now()) WHERE device_id = $1 AND id = $2',
         [deviceId, shareId],
       );
       if (rowCount !== 1) throw new HttpError(404, 'Share not found for this device.');
+      await queueRevocations(client, { shareId });
     });
   }
 
   private async requireOwner(client: PoolClient, deviceId: string, accountId: string): Promise<void> {
-    // Serialize permission changes on the device row. Lease issuance will use the same lock.
+    // Serialize permission changes and lease issuance on the device row.
     const { rowCount } = await client.query(
       'SELECT id FROM devices WHERE id = $1 AND owner_id = $2 FOR UPDATE',
       [deviceId, accountId],

@@ -1,6 +1,7 @@
 import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance } from 'fastify';
 import type { AccountSessions } from '../auth/sessions.js';
+import type { Revocations } from '../broker/jobs.js';
 
 type Credentials = { login: string; password: string };
 
@@ -16,7 +17,7 @@ function credentialsSchema(minimumPasswordLength: number) {
   };
 }
 
-export async function registerAuthRoutes(app: FastifyInstance, sessions: AccountSessions) {
+export async function registerAuthRoutes(app: FastifyInstance, sessions: AccountSessions, revocations?: Revocations) {
   await app.register(rateLimit, { global: false });
 
   app.post<{ Body: Credentials }>('/v1/auth/register', {
@@ -38,8 +39,9 @@ export async function registerAuthRoutes(app: FastifyInstance, sessions: Account
   app.get('/v1/me', async request => (await sessions.authenticate(request.headers.authorization)).user);
 
   app.post('/v1/auth/logout', async (request, reply) => {
-    const session = await sessions.authenticate(request.headers.authorization);
+    const session = await sessions.authenticate(request.headers.authorization, 'logout');
     await sessions.logout(session);
+    await revocations?.enforce({ sessionId: session.id });
     return reply.code(204).send();
   });
 }

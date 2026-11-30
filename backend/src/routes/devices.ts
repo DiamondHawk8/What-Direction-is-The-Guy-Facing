@@ -1,7 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AccountSessions } from '../auth/sessions.js';
+import type { Revocations } from '../broker/jobs.js';
+import type { ManagedLeases } from '../broker/leases.js';
+import type { LeasePurpose } from '../broker/policy.js';
 import { DEVICE_ID_PATTERN, UUID_PATTERN } from '../devices.js';
 import type { DeviceStore } from '../devices.js';
+import { HttpError } from '../httpError.js';
 
 type DeviceParams = { deviceId: string };
 type ShareParams = DeviceParams & { shareId: string };
@@ -29,7 +33,13 @@ const shareBody = {
   properties: { viewerId: uuid, role: { const: 'viewer' } },
 };
 
-export function registerDeviceRoutes(app: FastifyInstance, sessions: AccountSessions, devices: DeviceStore): void {
+export function registerDeviceRoutes(
+  app: FastifyInstance,
+  sessions: AccountSessions,
+  devices: DeviceStore,
+  revocations?: Revocations,
+  leases?: ManagedLeases,
+): void {
   async function callerId(request: FastifyRequest): Promise<string> {
     const session = await sessions.authenticate(request.headers.authorization);
     return session.user.id;
@@ -61,6 +71,20 @@ export function registerDeviceRoutes(app: FastifyInstance, sessions: AccountSess
     const accountId = await callerId(request);
     const { deviceId, shareId } = request.params;
     await devices.removeShare(deviceId, accountId, shareId);
+    await revocations?.enforce({ shareId });
     return reply.code(204).send();
   });
+
+  function registerLeaseRoute(path: string, purpose: LeasePurpose) {
+    app.post<{ Params: DeviceParams }>(path, {
+      schema: { params: deviceParams, body: { type: 'object', additionalProperties: false } },
+    }, async request => {
+      const session = await sessions.authenticate(request.headers.authorization);
+      if (!leases) throw new HttpError(503, 'Managed MQTT is unavailable.');
+      return leases.issue(session, request.params.deviceId, purpose);
+    });
+  }
+
+  registerLeaseRoute('/v1/devices/:deviceId/mqtt-session', 'view');
+  registerLeaseRoute('/v1/devices/:deviceId/publisher-session', 'publish');
 }

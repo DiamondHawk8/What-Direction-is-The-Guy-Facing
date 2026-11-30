@@ -1,5 +1,7 @@
 import Fastify, { LogController } from 'fastify';
 import type { AccountSessions } from './auth/sessions.js';
+import type { Revocations } from './broker/jobs.js';
+import type { ManagedLeases } from './broker/leases.js';
 import type { DeviceStore } from './devices.js';
 import { HttpError } from './httpError.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -11,9 +13,11 @@ type AppOptions = {
   log?: boolean;
   sessions?: AccountSessions;
   devices?: DeviceStore;
+  revocations?: Revocations;
+  leases?: ManagedLeases;
 };
 
-export function buildApp({ checkReady, close, log = false, sessions, devices }: AppOptions) {
+export function buildApp({ checkReady, close, log = false, sessions, devices, revocations, leases }: AppOptions) {
   const app = Fastify({
     logger: log,
     logController: new LogController({ disableRequestLogging: true }),
@@ -46,7 +50,7 @@ export function buildApp({ checkReady, close, log = false, sessions, devices }: 
       return reply.code(503).send({ status: 'unavailable' });
     }
   });
-  if (sessions) app.register(instance => registerAuthRoutes(instance, sessions));
-  if (sessions && devices) registerDeviceRoutes(app, sessions, devices);
+  if (sessions) app.register(instance => registerAuthRoutes(instance, sessions, revocations));
+  if (sessions && devices) registerDeviceRoutes(app, sessions, devices, revocations, leases);
   return app;
 }

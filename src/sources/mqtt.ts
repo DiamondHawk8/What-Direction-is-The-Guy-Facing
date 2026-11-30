@@ -8,7 +8,28 @@ export type MqttClientFactory = (url: string, options: IClientOptions) => MqttCl
 export type ConnectionProvider = (signal: AbortSignal) => MqttConnection | Promise<MqttConnection>;
 
 const RETRY_MS = 2000;
+const MAX_RETRY_MS = 30_000;
 const SUBSCRIBE_TIMEOUT_MS = 10_000;
+
+// MQTT reason codes: unavailable, busy, shutting down, keepalive timeout,
+// and connection-rate limiting. All other protocol failures stay closed.
+const RETRYABLE_REASON_CODES = new Set([3, 136, 137, 139, 141, 159]);
+const RETRYABLE_NETWORK_CODES = new Set([
+  'ECONNRESET', 'ECONNREFUSED', 'ECONNABORTED', 'ETIMEDOUT',
+  'EHOSTUNREACH', 'ENETUNREACH', 'ENETDOWN', 'EPIPE', 'EAI_AGAIN',
+]);
+
+function isRetryableError(error: unknown, authenticated = false): boolean {
+  if (error instanceof ConnectionSetupError || !error || typeof error !== 'object') return false;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  // Explicit codes take precedence over text, including permission and TLS codes.
+  if (typeof code === 'number') return RETRYABLE_REASON_CODES.has(code);
+  if (typeof code === 'string') return RETRYABLE_NETWORK_CODES.has(code);
+  if (typeof message !== 'string') return false;
+  if (/^(keepalive timeout|connack timeout)$/i.test(message)) return true;
+  // Before CONNACK, an opaque WebSocket error might be a TLS/auth failure.
+  return authenticated && message === 'WebSocket error';
+}
 
 export class MqttFeed implements HeadingFeed {
   readonly kind = 'mqtt' as const;
@@ -22,6 +43,7 @@ export class MqttFeed implements HeadingFeed {
   private retry: ReturnType<typeof setTimeout> | null = null;
   private expiry: ReturnType<typeof setTimeout> | null = null;
   private subscriptionTimeout: ReturnType<typeof setTimeout> | null = null;
+  private nextRetryMs = RETRY_MS;
 
   constructor(deviceId: string, getConnection: ConnectionProvider, createClient: MqttClientFactory) {
     topics(deviceId); // Validate before any network activity
@@ -62,6 +84,25 @@ export class MqttFeed implements HeadingFeed {
     this.emit('error', detail);
   }
 
+  private scheduleRetry(detail: string): void {
+    // Own the retry here rather than relying on a later close event. Releasing
+    // invalidates that socket's callbacks, so error → close schedules only once.
+    this.release();
+    if (!this.sink) return;
+    const delay = this.nextRetryMs;
+    this.nextRetryMs = Math.min(delay * 2, MAX_RETRY_MS);
+    this.emit('disconnected', detail + ' Retrying in ' + delay / 1000 + ' seconds with fresh authorization.');
+    this.retry = setTimeout(() => void this.connect(), delay);
+  }
+
+  private handleError(error: unknown, authenticated = false): void {
+    if (isRetryableError(error, authenticated)) {
+      this.scheduleRetry('The MQTT connection was interrupted.');
+    } else {
+      this.fail('MQTT connection failed. Check the address, TLS certificate, and broker permissions.');
+    }
+  }
+
   private async connect(): Promise<void> {
     this.release();
     if (!this.sink) return;
@@ -75,6 +116,7 @@ export class MqttFeed implements HeadingFeed {
       const connection = validateConnection(supplied, this.deviceId);
       const requestedTopics = Object.values(topics(this.deviceId));
       let ready = false;
+      let authenticated = false;
       const client = this.createClient(connection.url, {
         clientId: connection.clientId,
         username: connection.username,
@@ -100,21 +142,27 @@ export class MqttFeed implements HeadingFeed {
       }
       client.on('connect', () => {
         if (!current()) return;
+        authenticated = true;
         this.subscriptionTimeout = setTimeout(() => {
-          if (current()) this.fail('The broker did not confirm device subscriptions.');
+          if (current()) this.scheduleRetry('The broker did not confirm device subscriptions.');
         }, SUBSCRIBE_TIMEOUT_MS);
-        
+
         client.subscribe(requestedTopics, { qos: 1, rap: true, rh: 0 }, (error, granted) => {
           if (!current()) return;
           if (this.subscriptionTimeout) clearTimeout(this.subscriptionTimeout);
           this.subscriptionTimeout = null;
-          const allowed = !error && granted?.length === requestedTopics.length &&
+          if (error) {
+            this.handleError(error, authenticated);
+            return;
+          }
+          const allowed = granted?.length === requestedTopics.length &&
             requestedTopics.every(topic => granted.some(item => item.topic === topic && item.qos >= 0 && item.qos <= 2));
           if (!allowed) {
             this.fail('The broker denied access to one or more device topics.');
             return;
           }
           ready = true;
+          this.nextRetryMs = RETRY_MS;
           this.emit('connected', 'Subscribed. Waiting for fresh telemetry.');
         });
       });
@@ -126,23 +174,34 @@ export class MqttFeed implements HeadingFeed {
         }
         this.sink?.({ type: 'packet', topic, payload: payload.toString(), retained: packet.retain });
       });
-      client.on('error', () => {
-        if (current()) this.fail('MQTT connection failed. Check the address, TLS certificate, and broker permissions.');
+      client.on('error', error => {
+        if (current()) this.handleError(error, authenticated);
+      });
+      client.on('disconnect', packet => {
+        if (!current()) return;
+        if (packet.reasonCode === 0 || packet.reasonCode === undefined || RETRYABLE_REASON_CODES.has(packet.reasonCode)) {
+          this.scheduleRetry('The broker disconnected the viewer.');
+        } else {
+          this.fail('The broker ended access. Check the device permissions and connection configuration.');
+        }
       });
       client.on('close', () => {
         if (!current()) return;
-        this.release();
-        this.emit('disconnected', 'Connection lost. Retrying with fresh authorization.');
-        this.retry = setTimeout(() => void this.connect(), RETRY_MS);
+        this.scheduleRetry('Connection lost.');
       });
     } catch (error) {
       if (!current()) return;
-      this.fail(error instanceof ConnectionSetupError ? error.message : 'Unable to authorize or connect. Check connection settings.');
+      if (error instanceof ConnectionSetupError) {
+        this.fail(error.message);
+      } else {
+        this.handleError(error);
+      }
     }
   }
 
   stop(): void {
     this.sink = null;
     this.release();
+    this.nextRetryMs = RETRY_MS;
   }
 }

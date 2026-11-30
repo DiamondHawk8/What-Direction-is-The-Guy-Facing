@@ -18,7 +18,7 @@ class Client extends EventEmitter {
   accept() { this.subscription.callback(null, this.subscription.topics.map(topic => ({ topic, qos: 1 }))); }
   end() { this.ended = true; }
 }
-function setup(t, provider = config) {
+function setup(t, provider = config, onEvent = () => {}) {
   const clients = [];
   const events = [];
   const feed = new MqttFeed(deviceId, provider, (url, options) => {
@@ -29,7 +29,7 @@ function setup(t, provider = config) {
     return client;
   });
   t.after(() => feed.stop());
-  feed.start(event => events.push(event));
+  feed.start(event => { events.push(event); onEvent(event); });
   return { feed, clients, events };
 }
 
@@ -55,6 +55,7 @@ test('MQTT waits for both topic grants and preserves retained flags', async t =>
 });
 
 test('partial or denied subscription grants fail closed', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { clients, events } = setup(t);
   await flush();
   const client = clients[0];
@@ -62,6 +63,11 @@ test('partial or denied subscription grants fail closed', async t => {
   client.subscription.callback(null, [{ topic: topic.telemetry, qos: 1 }, { topic: topic.status, qos: 128 }]);
   assert.equal(events.at(-1).state, 'error');
   assert.equal(client.ended, true);
+  client.emit('close');
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.equal(clients.length, 1);
+  assert.equal(events.at(-1).state, 'error');
 });
 
 test('stop ignores old SUBACK callbacks and pending authorizations', async t => {
@@ -97,6 +103,180 @@ test('network loss reauthorizes; stopping cancels reconnection', async t => {
   feed.stop();
   t.mock.timers.tick(2000);
   assert.equal(authorizations, 2);
+});
+
+test('keepalive error followed by close retries once with fresh authorization and no cached live heading', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const engine = new ViewerEngine(deviceId);
+  const clock = { wallMs: Date.now(), monoMs: 0 };
+  let authorizations = 0;
+  const { clients, events } = setup(t, () => ({
+    ...config(), password: 'lease-' + ++authorizations,
+  }), event => engine.ingest(event, clock));
+  await flush();
+  const first = clients[0];
+  first.emit('connect');
+  first.accept();
+  const payload = Buffer.from(JSON.stringify({
+    schema_version: 1, device_id: deviceId, session_id: '11111111-1111-4111-8111-111111111111',
+    seq: 0, measured_at: new Date(clock.wallMs).toISOString(), heading_deg: 45,
+    heading_reference: 'magnetic', source: 'usb_gateway', status: 'ok',
+  }));
+  first.emit('message', topic.telemetry, payload, { retain: false });
+  assert.equal(engine.snapshot(clock).state, 'LIVE');
+  const lateClose = first.listeners('close')[0];
+  first.emit('error', new Error('Keepalive timeout'));
+  first.emit('close');
+  assert.equal(first.ended, true);
+  assert.equal(engine.snapshot(clock).heading, null);
+  assert.equal(events.at(-1).state, 'disconnected');
+
+  t.mock.timers.tick(1999);
+  await flush();
+  assert.equal(authorizations, 1);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(authorizations, 2);
+  assert.equal(clients[1].options.password, 'lease-2');
+  lateClose();
+  assert.equal(events.at(-1).state, 'connecting');
+  clients[1].emit('connect');
+  clients[1].accept();
+  assert.equal(engine.snapshot(clock).state, 'WAITING');
+  t.mock.timers.tick(30_000);
+  await flush();
+  assert.equal(authorizations, 2);
+});
+
+test('transient failures back off to 30 seconds and reset only after subscriptions succeed', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let authorizations = 0;
+  const { feed, clients } = setup(t, () => { authorizations++; return config(); });
+  await flush();
+  for (const delay of [2000, 4000, 8000, 16_000, 30_000, 30_000]) {
+    const previousAttempts = authorizations;
+    const client = clients.at(-1);
+    client.emit('error', Object.assign(new Error('Connection reset'), { code: 'ECONNRESET' }));
+    client.emit('close');
+    t.mock.timers.tick(delay - 1);
+    await flush();
+    assert.equal(authorizations, previousAttempts);
+    t.mock.timers.tick(1);
+    await flush();
+    assert.equal(authorizations, previousAttempts + 1);
+  }
+  const recovered = clients.at(-1);
+  recovered.emit('connect');
+  recovered.accept();
+  recovered.emit('error', new Error('Keepalive timeout'));
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.equal(authorizations, 8);
+  clients.at(-1).emit('close');
+  feed.stop();
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.equal(authorizations, 8);
+});
+
+test('permission, TLS, and configuration errors stay closed after a subsequent close event', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const error of [
+    Object.assign(new Error('Keepalive timeout'), { code: 135 }),
+    Object.assign(new Error('Bad credentials'), { code: 134 }),
+    Object.assign(new Error('Banned'), { code: 138 }),
+    Object.assign(new Error('TLS failure'), { code: 'CERT_HAS_EXPIRED' }),
+    new ConnectionSetupError('Invalid connection configuration.'),
+  ]) {
+    const { clients, events } = setup(t);
+    await flush();
+    clients[0].emit('error', error);
+    clients[0].emit('close');
+    t.mock.timers.tick(60_000);
+    await flush();
+    assert.equal(clients.length, 1);
+    assert.equal(clients[0].ended, true);
+    assert.equal(events.at(-1).state, 'error');
+  }
+});
+
+test('CONNACK timeouts and temporary broker refusals retry before a connection is established', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const error of [
+    new Error('connack timeout'),
+    Object.assign(new Error('Server unavailable'), { code: 136 }),
+    Object.assign(new Error('Server busy'), { code: 137 }),
+  ]) {
+    const { feed, clients } = setup(t);
+    await flush();
+    clients[0].emit('error', error);
+    clients[0].emit('close');
+    t.mock.timers.tick(2000);
+    await flush();
+    assert.equal(clients.length, 2);
+    feed.stop();
+  }
+});
+
+test('opaque WebSocket failures retry only after successful MQTT authentication', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const unauthenticated = setup(t);
+  await flush();
+  unauthenticated.clients[0].emit('error', new Error('WebSocket error'));
+  unauthenticated.clients[0].emit('close');
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.equal(unauthenticated.clients.length, 1);
+  assert.equal(unauthenticated.events.at(-1).state, 'error');
+
+  const authenticated = setup(t);
+  await flush();
+  authenticated.clients[0].emit('connect');
+  authenticated.clients[0].emit('error', new Error('WebSocket error'));
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.equal(authenticated.clients.length, 2);
+});
+
+test('broker DISCONNECT permission failures stay closed; shutdowns reauthorize', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const denied = setup(t);
+  await flush();
+  denied.clients[0].emit('connect');
+  denied.clients[0].accept();
+  denied.clients[0].emit('disconnect', { reasonCode: 135 });
+  denied.clients[0].emit('close');
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.equal(denied.clients.length, 1);
+  assert.equal(denied.events.at(-1).state, 'error');
+
+  const shutdown = setup(t);
+  await flush();
+  shutdown.clients[0].emit('disconnect', { reasonCode: 139 });
+  shutdown.clients[0].emit('close');
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.equal(shutdown.clients.length, 2);
+});
+
+test('a denied authorization refresh after a transient error stops all further retries', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let attempts = 0;
+  const { clients, events } = setup(t, () => {
+    if (++attempts > 1) throw new ConnectionSetupError('Access revoked.');
+    return config();
+  });
+  await flush();
+  clients[0].emit('error', new Error('Keepalive timeout'));
+  clients[0].emit('close');
+  t.mock.timers.tick(2000);
+  await flush();
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.equal(attempts, 2);
+  assert.equal(clients.length, 1);
+  assert.equal(events.at(-1).state, 'error');
 });
 
 test('expired leases reauthorize and permission errors open no socket', async t => {
@@ -149,13 +329,17 @@ test('an account grant opens the selected device feed and a denied refresh close
   assert.equal(events.at(-1).state, 'error');
 });
 
-test('subscription timeouts and raw socket errors do not expose secrets', async t => {
+test('subscription timeouts retry while unknown socket errors remain sanitized and terminal', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const first = setup(t);
   await flush();
   first.clients[0].emit('connect');
   t.mock.timers.tick(10_000);
-  assert.equal(first.events.at(-1).state, 'error');
+  assert.equal(first.events.at(-1).state, 'disconnected');
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.equal(first.clients.length, 2);
+  first.feed.stop();
   const second = setup(t);
   await flush();
   second.clients[0].emit('error', new Error('password=secret-marker'));

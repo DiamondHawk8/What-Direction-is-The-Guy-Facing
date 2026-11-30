@@ -74,6 +74,74 @@ test('offline Will for the active session invalidates heading and blocks more sa
   e.ingest(packet(sample({ seq: 1 })), now()); assert.equal(e.snapshot(now()).state, 'OFFLINE');
   e.ingest(packet(sample({ session_id: sid2 })), now()); assert.equal(e.snapshot(now()).state, 'LIVE');
 });
+
+test('a retained offline Will before the first reading closes that publisher session', () => {
+  const e = connected();
+  e.ingest(packet(status({
+    state: 'offline', reason: 'connection_lost', timestamp: null,
+  }), true, topics('demo-001').status), now());
+  e.ingest(packet(sample({ measured_at: new Date(epoch - 500).toISOString() })), now());
+
+  const offline = e.snapshot(now());
+  assert.equal(offline.gateway.state, 'offline');
+  assert.equal(offline.gatewayRetained, true);
+  assert.equal(offline.state, 'OFFLINE');
+  assert.equal(offline.heading, null);
+  assert.equal(offline.accepted, 0);
+  assert.equal(offline.rejected, 1);
+
+  // Neither an online heartbeat nor a newer sequence can reopen a closed session.
+  e.ingest(packet(status(), false, topics('demo-001').status), now());
+  e.ingest(packet(sample({ seq: 1 })), now());
+  assert.equal(e.snapshot(now()).state, 'OFFLINE');
+  assert.equal(e.snapshot(now()).accepted, 0);
+
+  e.ingest(packet(sample({ session_id: sid2, heading_deg: 45 })), now());
+  assert.equal(e.snapshot(now()).state, 'LIVE');
+  assert.equal(e.snapshot(now()).heading, 45);
+  assert.equal(e.snapshot(now()).gateway, null);
+});
+
+test('all observed closed sessions stay blocked through reconnect and a new publisher', () => {
+  const e = connected();
+  for (const session_id of [sid, sid2]) {
+    e.ingest(packet(status({
+      session_id, state: 'offline', reason: 'connection_lost', timestamp: null,
+    }), true, topics('demo-001').status), now());
+  }
+  e.ingest({ type: 'connection', state: 'connecting' }, now());
+  e.ingest({ type: 'connection', state: 'connected' }, now());
+  for (const session_id of [sid, sid2]) e.ingest(packet(sample({ session_id })), now());
+  assert.equal(e.snapshot(now()).accepted, 0);
+  assert.equal(e.snapshot(now()).heading, null);
+
+  const newSession = '33333333-3333-4333-8333-333333333333';
+  e.ingest(packet(sample({ session_id: newSession, heading_deg: 90 })), now());
+  for (const session_id of [sid, sid2]) e.ingest(packet(sample({ session_id, seq: 1 })), now());
+  assert.equal(e.snapshot(now()).accepted, 1);
+  assert.equal(e.snapshot(now()).heading, 90);
+});
+
+test('closing an unseen session does not invalidate the current publisher', () => {
+  const e = connected();
+  e.ingest(packet(sample()), now());
+  e.ingest(packet(status({
+    session_id: sid2, state: 'offline', reason: 'clean_shutdown',
+  }), false, topics('demo-001').status), now());
+  e.ingest(packet(sample({ session_id: sid2, heading_deg: 180 })), now());
+  assert.equal(e.snapshot(now()).state, 'LIVE');
+  assert.equal(e.snapshot(now()).heading, 359.5);
+  assert.equal(e.snapshot(now()).accepted, 1);
+});
+
+test('an offline snapshot older than the current reading does not close its session', () => {
+  const e = connected();
+  e.ingest(packet(sample({ measured_at: new Date(epoch + 1000).toISOString() })), now(1000));
+  e.ingest(packet(status({ state: 'offline', reason: 'clean_shutdown' }), true, topics('demo-001').status), now(1000));
+  e.ingest(packet(sample({ seq: 1, measured_at: new Date(epoch + 1000).toISOString() })), now(1000));
+  assert.equal(e.snapshot(now(1000)).state, 'LIVE');
+  assert.equal(e.snapshot(now(1000)).accepted, 2);
+});
 test('offline status from a retired session cannot invalidate the active session', () => {
   const e = connected(); e.ingest(packet(sample()), now());
   e.ingest(packet(sample({ session_id: sid2 })), now());

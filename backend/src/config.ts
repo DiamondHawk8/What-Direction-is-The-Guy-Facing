@@ -1,12 +1,16 @@
 import { readFile } from 'node:fs/promises';
 
-export type Config = { host: string; port: number; databaseUrl: string };
+export type Config = { host: string; port: number; databaseUrl: string; sessionSeconds: number };
 
 export async function loadConfig(env: NodeJS.ProcessEnv = process.env): Promise<Config> {
   const host = env.API_HOST ?? '127.0.0.1';
   const port = Number(env.API_PORT ?? '3000');
   if (!host || !Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error('Set API_HOST and a valid API_PORT.');
+  }
+  const sessionSeconds = Number(env.ACCOUNT_SESSION_SECONDS ?? '28800');
+  if (!Number.isInteger(sessionSeconds) || sessionSeconds < 60 || sessionSeconds > 86_400) {
+    throw new Error('ACCOUNT_SESSION_SECONDS must be between 60 and 86400.');
   }
 
   const secretFile = env.DATABASE_URL_FILE;
@@ -32,5 +36,5 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env): Promise<
   } catch {
     throw new Error('The database URL must identify a PostgreSQL database.');
   }
-  return { host, port, databaseUrl };
+  return { host, port, databaseUrl, sessionSeconds };
 }

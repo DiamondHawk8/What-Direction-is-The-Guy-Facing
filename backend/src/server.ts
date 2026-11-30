@@ -1,4 +1,5 @@
 import { buildApp } from './app.js';
+import { AccountSessions } from './auth/sessions.js';
 import { loadConfig } from './config.js';
 import { checkDatabase, readMigrations } from './db/migrations.js';
 import { createPool } from './db/pool.js';
@@ -11,6 +12,7 @@ try {
     checkReady: () => checkDatabase(pool, migrations),
     close: () => pool.end(),
     log: true,
+    sessions: new AccountSessions(pool, config.sessionSeconds),
   });
   try {
     await app.listen({ host: config.host, port: config.port });

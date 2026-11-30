@@ -50,6 +50,9 @@ export class ViewerEngine {
   private session: string | null = null;
   private lastSeq = -1;
   private retired = new Set<string>();
+  // Closed publishers stay blocked even if their first sample has not arrived.
+  // Unlike the display marker below, this history survives transport reconnects.
+  private closedSessions = new Set<string>();
   private offlineSession: string | null = null;
   private gateway: GatewayStatus | null = null;
   private gatewayRetained = false;
@@ -93,7 +96,7 @@ export class ViewerEngine {
         return;
       }
 
-      if (this.retired.has(status.session_id)) {
+      if (this.retired.has(status.session_id) || this.closedSessions.has(status.session_id)) {
         return;
       }
 
@@ -124,9 +127,12 @@ export class ViewerEngine {
       this.gateway = status;
       this.gatewayRetained = event.retained;
 
-      if (status.state === 'offline' && status.session_id === this.session) {
-        this.offlineSession = status.session_id;
-        this.current = null;
+      if (status.state === 'offline') {
+        this.closedSessions.add(status.session_id);
+        if (this.session === null || status.session_id === this.session) {
+          this.offlineSession = status.session_id;
+          this.current = null;
+        }
       }
 
       return;
@@ -152,7 +158,7 @@ export class ViewerEngine {
     const sampleIsStale = age >= STALE_MS;
     const sampleIsTooFarInFuture = age < -MAX_FUTURE_MS;
     const sampleSessionIsRetired = this.retired.has(sample.session_id);
-    const sampleSessionIsOffline = this.offlineSession === sample.session_id;
+    const sampleSessionIsOffline = this.closedSessions.has(sample.session_id);
     const sequenceDidNotAdvance =
       sample.session_id === this.session &&
       sample.seq <= this.lastSeq;
@@ -211,7 +217,7 @@ export class ViewerEngine {
         suspended: 'SUSPENDED',
       };
       state = mapped[this.connection];
-    } else if (this.session !== null && this.offlineSession === this.session) {
+    } else if (this.offlineSession !== null && (this.session === null || this.offlineSession === this.session)) {
       state = 'OFFLINE';
     } else if (!this.current) {
       state = 'WAITING';

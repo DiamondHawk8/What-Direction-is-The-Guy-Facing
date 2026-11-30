@@ -11,7 +11,8 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:integration": "npm run build && node --env-file-if-exists=.env --test test/integration/*.test.mjs",
-    "db:migrate": "node --env-file-if-exists=.env dist/db/migrate.js"
+    "db:migrate": "node --env-file-if-exists=.env dist/db/migrate.js",
+    "db:provision-device": "node --env-file-if-exists=.env dist/cli/provision-device.js"
   },
   "dependencies": {
     "@fastify/rate-limit": "11.3.0",

@@ -1,16 +1,19 @@
 import Fastify, { LogController } from 'fastify';
 import type { AccountSessions } from './auth/sessions.js';
+import type { DeviceStore } from './devices.js';
 import { HttpError } from './httpError.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerDeviceRoutes } from './routes/devices.js';
 
 type AppOptions = {
   checkReady: () => Promise<void>;
   close?: () => Promise<void>;
   log?: boolean;
   sessions?: AccountSessions;
+  devices?: DeviceStore;
 };
 
-export function buildApp({ checkReady, close, log = false, sessions }: AppOptions) {
+export function buildApp({ checkReady, close, log = false, sessions, devices }: AppOptions) {
   const app = Fastify({
     logger: log,
     logController: new LogController({ disableRequestLogging: true }),
@@ -44,5 +47,6 @@ export function buildApp({ checkReady, close, log = false, sessions }: AppOption
     }
   });
   if (sessions) app.register(instance => registerAuthRoutes(instance, sessions));
+  if (sessions && devices) registerDeviceRoutes(app, sessions, devices);
   return app;
 }

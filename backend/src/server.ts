@@ -3,6 +3,7 @@ import { AccountSessions } from './auth/sessions.js';
 import { loadConfig } from './config.js';
 import { checkDatabase, readMigrations } from './db/migrations.js';
 import { createPool } from './db/pool.js';
+import { DeviceStore } from './devices.js';
 
 try {
   const config = await loadConfig();
@@ -13,6 +14,7 @@ try {
     close: () => pool.end(),
     log: true,
     sessions: new AccountSessions(pool, config.sessionSeconds),
+    devices: new DeviceStore(pool),
   });
   try {
     await app.listen({ host: config.host, port: config.port });

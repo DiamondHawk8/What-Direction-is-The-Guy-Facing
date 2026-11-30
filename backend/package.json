@@ -11,6 +11,7 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:integration": "npm run build && node --env-file-if-exists=.env --test test/integration/*.test.mjs",
+    "test:broker": "npm run build && node --env-file-if-exists=.env --test test/broker/*.test.mjs",
     "broker:configure": "node --env-file-if-exists=.env dist/cli/configure-broker.js",
     "db:migrate": "node --env-file-if-exists=.env dist/db/migrate.js",
     "db:provision-device": "node --env-file-if-exists=.env dist/cli/provision-device.js"

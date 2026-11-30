@@ -4,7 +4,6 @@ import { ViewerEngine } from './core/viewer.ts';
 import type { Clock, Snapshot } from './core/viewer.ts';
 import type { HeadingFeed } from './sources/types.ts';
 import { observeFeed } from './sources/observe.ts';
-import { MqttPhoneProbe } from './sources/mqttPhoneProbe.ts';
 
 
 const clock = (): Clock => ({
@@ -22,18 +21,13 @@ export function useViewer(feed: HeadingFeed | null, deviceId: string): Snapshot 
 
   useEffect(() => {
     if (!feed) return;
-    const probe = __DEV__ && feed.kind === 'mqtt' ? new MqttPhoneProbe(deviceId) : null;
     let running = false;
     let stopObserving: (() => void) | null = null;
     let interval: ReturnType<typeof setInterval> | null = null;
 
     // Refreshes snapshot
     const render = () => {
-      const snapshot = engine.snapshot(clock());
-      const displayed = probe
-        ? { ...snapshot, detail: snapshot.detail + '\n' + probe.summary(snapshot.accepted) }
-        : snapshot;
-      setRendered({ engine, snapshot: displayed });
+      setRendered({ engine, snapshot: engine.snapshot(clock()) });
     };
 
     const foreground = () => {
@@ -43,9 +37,7 @@ export function useViewer(feed: HeadingFeed | null, deviceId: string): Snapshot 
 
       running = true;
       stopObserving = observeFeed(feed, event => {
-        const received = clock();
-        engine.ingest(event, received);
-        probe?.observe(event, received.wallMs);
+        engine.ingest(event, clock());
         render();
       });
 
@@ -101,7 +93,7 @@ export function useViewer(feed: HeadingFeed | null, deviceId: string): Snapshot 
         clearInterval(interval);
       }
     };
-  }, [engine, feed, deviceId]);
+  }, [engine, feed]);
 
   // Source changes must not show the previous live state for one render
   return rendered.engine === engine ? rendered.snapshot : engine.snapshot(clock());

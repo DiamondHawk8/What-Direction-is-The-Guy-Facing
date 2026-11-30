@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { AccountApi } from '../src/accounts/api.ts';
 import { MqttFeed } from '../src/sources/mqtt.ts';
 import { ConnectionSetupError, secureUrl } from '../src/sources/connection.ts';
 import { topics } from '../src/core/contract.ts';
@@ -111,6 +112,39 @@ test('expired leases reauthorize and permission errors open no socket', async t 
   t.mock.timers.tick(1000);
   await flush();
   assert.equal(clients[0].ended, true);
+  assert.equal(clients.length, 1);
+  assert.equal(events.at(-1).state, 'error');
+});
+
+test('an account grant opens the selected device feed and a denied refresh closes it', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse('2026-11-25T12:00:00Z') });
+  let requests = 0;
+  const api = new AccountApi('https://account.example.test', 'account-access-token', async (url, options) => {
+    assert.equal(url, 'https://account.example.test/v1/devices/device-001/mqtt-session');
+    assert.equal(options.headers.Authorization, 'Bearer account-access-token');
+    if (++requests > 1) return new Response(null, { status: 403 });
+    return Response.json({
+      ...config(),
+      username: 'leased-viewer',
+      password: 'leased-password',
+      expiresAt: new Date(Date.now() + 1000).toISOString(),
+      topics: Object.values(topic),
+    });
+  });
+  const { clients, events } = setup(t, signal => api.mqttSession(deviceId, signal));
+  await new Promise(resolve => setImmediate(resolve));
+
+  const client = clients[0];
+  assert.equal(client.options.username, 'leased-viewer');
+  assert.equal(client.options.password, 'leased-password');
+  client.emit('connect');
+  client.accept();
+  assert.equal(events.at(-1).state, 'connected');
+
+  t.mock.timers.tick(1000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests, 2);
+  assert.equal(client.ended, true);
   assert.equal(clients.length, 1);
   assert.equal(events.at(-1).state, 'error');
 });

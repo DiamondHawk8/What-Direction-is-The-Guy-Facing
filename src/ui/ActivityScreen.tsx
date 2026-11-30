@@ -28,18 +28,39 @@ function HistoryChart({ headings }: { headings: number[] }) {
   );
 }
 
-export function ActivityScreen({ activity, sourceLabel, deviceId, onReset, renderDetails = details => details }: {
+export function ActivityScreen({ activity, sourceLabel, deviceId, collecting, onToggleCollection, onReset, renderDetails = details => details }: {
   activity: Activity;
   sourceLabel: string;
   deviceId: string;
+  collecting: boolean;
+  onToggleCollection?: () => void;
   onReset: () => void;
   renderDetails?: (details: ReactNode) => ReactNode;
 }) {
   const { palette } = useAppearance();
   const { colors } = palette;
+  const source = <AppText style={[commonStyles.body, { color: colors.secondary }]}>{deviceId} · {sourceLabel}</AppText>;
+
+  if (!collecting) {
+    return (
+      <ScrollView contentContainerStyle={commonStyles.page} testID="activity-page">
+        {source}
+        <View style={commonStyles.section}>
+          <SectionTitle>Activity is off</SectionTitle>
+          <AppText style={[commonStyles.body, { color: colors.secondary }]}>
+            {onToggleCollection
+              ? 'Collect direction counts and the last 60 readings in memory for this connection.'
+              : 'Connect a device to enable activity collection.'}
+          </AppText>
+          {onToggleCollection && <Button label="Start collecting activity" onPress={onToggleCollection} />}
+        </View>
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView contentContainerStyle={commonStyles.page} testID="activity-page">
-      <AppText style={[commonStyles.body, { color: colors.secondary }]}>{deviceId} · {sourceLabel}</AppText>
+      {source}
       <View style={[styles.summary, { borderColor: colors.border }]}>
         <View style={styles.metric}>
           <SectionTitle>Most faced</SectionTitle>
@@ -89,6 +110,7 @@ export function ActivityScreen({ activity, sourceLabel, deviceId, onReset, rende
           </View>
         </>
       )}
+      {onToggleCollection && <Button label="Stop and clear activity" onPress={onToggleCollection} secondary />}
       <Button label="Reset session statistics" onPress={onReset} secondary disabled={activity.samples === 0} />
       <AppText style={[styles.note, { color: colors.secondary }]}>Stored in memory only. Changing source or device starts new statistics.</AppText>
     </ScrollView>

@@ -71,7 +71,7 @@ export function SourceSettings({ sources, view }: { sources: SourceController; v
       {mode === 'account' && (
         <View style={commonStyles.section}>
           <AppText style={[styles.note, { color: colors.secondary }]}>
-            Account API integration uses the proposed contract in the project documentation. A matching backend is required.
+            Connect to an account service to view assigned devices and manage sharing.
           </AppText>
           {!sources.account && (
             <>

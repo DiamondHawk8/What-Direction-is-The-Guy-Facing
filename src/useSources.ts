@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Crypto from 'expo-crypto';
+import { fetch as expoFetch } from 'expo/fetch';
 import { AccountApi, AccountApiError } from './accounts/api.ts';
 import type { AccountDevice } from './accounts/api.ts';
 import { SimulatorFeed } from './sources/simulator.ts';
@@ -79,7 +80,7 @@ export function useSources() {
     setAccountBusy(true);
     setError('');
     try {
-      const api = new AccountApi(url, token);
+      const api = new AccountApi(url, token, expoFetch);
       const devices = await api.devices(request.signal);
       if (!request.signal.aborted) setAccount({ api, devices });
     } catch (reason) {

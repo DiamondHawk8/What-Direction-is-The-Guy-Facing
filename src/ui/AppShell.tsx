@@ -28,7 +28,7 @@ export function AppShell({ headerAction, renderActivityDetails }: AppShellProps)
   const { active } = sources;
   const view = useViewer(active.feed, active.deviceId);
   const source = describeSource(active.kind, view.sample?.source);
-  const { activity, resetActivity } = useActivity(view, active.scope);
+  const { activity, collecting, toggleCollection, resetActivity } = useActivity(view, active.scope, active.kind);
   const swipe = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, gesture) =>
       Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.8,
@@ -57,7 +57,17 @@ export function AppShell({ headerAction, renderActivityDetails }: AppShellProps)
 
         <View style={styles.content} {...swipe.panHandlers} testID="page-content">
           {activeTab === 0 && <ViewerScreen view={view} source={source} />}
-          {activeTab === 1 && <ActivityScreen activity={activity} sourceLabel={activitySourceLabel(activity, active.kind)} deviceId={active.deviceId} onReset={resetActivity} renderDetails={renderActivityDetails} />}
+          {activeTab === 1 && (
+            <ActivityScreen
+              activity={activity}
+              sourceLabel={activitySourceLabel(activity, active.kind)}
+              deviceId={active.deviceId}
+              collecting={collecting}
+              onToggleCollection={active.kind === 'mqtt' && active.feed ? toggleCollection : undefined}
+              onReset={resetActivity}
+              renderDetails={renderActivityDetails}
+            />
+          )}
           {activeTab === 2 && (
             <SettingsScreen
               view={view} source={source} sources={sources}

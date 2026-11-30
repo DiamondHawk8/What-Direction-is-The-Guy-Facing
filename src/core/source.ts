@@ -27,5 +27,5 @@ export function activitySourceLabel(activity: Activity, kind: FeedKind): string 
   if (simulated > 0 && measured > 0) return 'Mixed simulated and device readings';
   if (simulated > 0 || kind === 'simulation') return 'Simulated readings';
   if (measured > 0) return 'Device readings over MQTT';
-  return 'Waiting for MQTT readings';
+  return 'MQTT activity';
 }

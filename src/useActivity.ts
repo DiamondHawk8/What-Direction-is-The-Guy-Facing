@@ -1,19 +1,32 @@
 import { useEffect, useState } from 'react';
 import type { Snapshot } from './core/viewer.ts';
-import { emptyActivity, recordActivity } from './core/activity.ts';
+import { beginActivitySession, emptyActivity, observeActivity, setActivityCollection } from './core/activity.ts';
+import type { FeedKind } from './sources/types.ts';
 
-export function useActivity(view: Snapshot, scope: number) {
-  const [record, setRecord] = useState(() => ({ scope, activity: emptyActivity() }));
+export function useActivity(view: Snapshot, scope: number, kind: FeedKind) {
+  const [session, setSession] = useState(() => beginActivitySession(scope, kind));
+  const current = session.scope === scope ? session : beginActivitySession(scope, kind);
+
   useEffect(() => {
-    setRecord(previous => {
-      const current = previous.scope === scope ? previous.activity : emptyActivity();
-      const next = view.state === 'LIVE' && view.sample ? recordActivity(current, view.sample) : current;
-      return previous.scope === scope && next === previous.activity ? previous : { scope, activity: next };
+    setSession(previous => {
+      const selected = previous.scope === scope ? previous : beginActivitySession(scope, kind);
+      return observeActivity(selected, { state: view.state, sample: view.sample });
     });
-  }, [scope, view.sample, view.state]);
+  }, [kind, scope, view.sample, view.state]);
+
+  function toggleCollection() {
+    //   simulator always collects
+    if (kind !== 'mqtt') return;
+    setSession(previous => {
+      const selected = previous.scope === scope ? previous : beginActivitySession(scope, kind);
+      return setActivityCollection(selected, !selected.collecting);
+    });
+  }
 
   return {
-    activity: record.scope === scope ? record.activity : emptyActivity(),
-    resetActivity: () => setRecord({ scope, activity: emptyActivity() }),
+    activity: current.activity,
+    collecting: current.collecting,
+    toggleCollection,
+    resetActivity: () => setSession({ ...current, activity: emptyActivity() }),
   };
 }

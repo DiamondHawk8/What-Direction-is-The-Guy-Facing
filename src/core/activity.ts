@@ -1,4 +1,6 @@
 import type { Telemetry } from './contract.ts';
+import type { Snapshot } from './viewer.ts';
+import type { FeedKind } from '../sources/types.ts';
 
 export const DIRECTION_LABELS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const HISTORY_LIMIT = 60;
@@ -12,11 +14,32 @@ export type Activity = {
   sources: Record<Telemetry['source'], number>;
 };
 
+export type ActivitySession = {
+  scope: number;
+  collecting: boolean;
+  activity: Activity;
+};
+
 export function emptyActivity(): Activity {
   return {
     samples: 0, bins: Array(8).fill(0), recent: [], lastSession: null, lastSequence: -1,
     sources: { simulator: 0, usb_gateway: 0, ble_gateway: 0 },
   };
+}
+
+export function beginActivitySession(scope: number, kind: FeedKind): ActivitySession {
+  return { scope, collecting: kind === 'simulation', activity: emptyActivity() };
+}
+
+export function setActivityCollection(session: ActivitySession, collecting: boolean): ActivitySession {
+  if (session.collecting === collecting) return session;
+  return { ...session, collecting, activity: emptyActivity() };
+}
+
+export function observeActivity(session: ActivitySession, view: Pick<Snapshot, 'state' | 'sample'>): ActivitySession {
+  if (!session.collecting || view.state !== 'LIVE' || !view.sample) return session;
+  const activity = recordActivity(session.activity, view.sample);
+  return activity === session.activity ? session : { ...session, activity };
 }
 
 // The caller supplies only accepted LIVE samples from ViewerEngine. Re-renders

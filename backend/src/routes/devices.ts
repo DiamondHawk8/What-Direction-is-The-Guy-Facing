@@ -10,6 +10,8 @@ import { HttpError } from '../httpError.js';
 type DeviceParams = { deviceId: string };
 type ShareParams = DeviceParams & { shareId: string };
 type ShareBody = { viewerId: string; role: 'viewer' };
+type ViewerParams = DeviceParams & { username: string };
+type ViewerBody = { blocked: boolean };
 
 const deviceId = { type: 'string', maxLength: 64, pattern: DEVICE_ID_PATTERN };
 const uuid = { type: 'string', minLength: 36, maxLength: 36, pattern: UUID_PATTERN };
@@ -31,6 +33,19 @@ const shareBody = {
   additionalProperties: false,
   required: ['viewerId', 'role'],
   properties: { viewerId: uuid, role: { const: 'viewer' } },
+};
+
+const viewerParams = {
+  type: 'object',
+  required: ['deviceId', 'username'],
+  properties: { deviceId, username: { type: 'string', maxLength: 80 } },
+};
+
+const viewerBody = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['blocked'],
+  properties: { blocked: { type: 'boolean' } },
 };
 
 export function registerDeviceRoutes(
@@ -73,6 +88,29 @@ export function registerDeviceRoutes(
     await devices.removeShare(deviceId, accountId, shareId);
     await revocations?.enforce({ shareId });
     return reply.code(204).send();
+  });
+
+  app.get<{ Params: DeviceParams }>('/v1/devices/:deviceId/viewers', {
+    schema: { params: deviceParams },
+  }, async request => {
+    const ownerId = await callerId(request);
+    return { viewers: await devices.listViewers(request.params.deviceId, ownerId) };
+  });
+
+  app.put<{ Params: ViewerParams; Body: ViewerBody }>('/v1/devices/:deviceId/viewers/:username', {
+    schema: { params: viewerParams, body: viewerBody },
+  }, async (request, reply) => {
+    const ownerId = await callerId(request);
+    const { deviceId, username } = request.params;
+    const viewerId = await devices.setViewerBlocked(deviceId, ownerId, username, request.body.blocked);
+    try {
+      await revocations?.enforce({ deviceId, viewerId });
+    } catch (error) {
+      // A pending removal stays in the durable queue. Report the committed access state below.
+      if (!(error instanceof HttpError) || error.statusCode !== 503) throw error;
+    }
+    const viewer = await devices.viewerStatus(deviceId, viewerId);
+    return reply.code(viewer.cleanupPending ? 202 : 200).send(viewer);
   });
 
   function registerLeaseRoute(path: string, purpose: LeasePurpose) {

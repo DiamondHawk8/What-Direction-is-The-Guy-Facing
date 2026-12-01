@@ -2,8 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { AccountSession } from '../auth/sessions.js';
 import { transaction } from '../db/pool.js';
+import { THE_GUY_DEVICE_ID } from '../devices.js';
 import { HttpError } from '../httpError.js';
-import { queueRevocations } from './jobs.js';
+import { hasPendingRevocations, queueRevocations } from './jobs.js';
 import { deviceTopics } from './policy.js';
 import type { Broker, LeasePurpose } from './policy.js';
 
@@ -20,7 +21,7 @@ export class ManagedLeases {
   private async authorize(
     client: PoolClient, session: AccountSession, deviceId: string, purpose: LeasePurpose,
   ): Promise<Authorization> {
-    // Logout locks the same session. Sharing changes and provisioning lock the same device.
+    // Logout locks the same session. Access changes and provisioning lock the same device.
     const { rows: [currentSession] } = await client.query<{ expires_at: Date }>(
       `SELECT expires_at FROM account_sessions
        WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > clock_timestamp()
@@ -38,6 +39,19 @@ export class ManagedLeases {
       return { shareId: null, expiresAt: currentSession.expires_at };
     }
     if (purpose === 'publish') throw new HttpError(403, 'Only the device owner can publish.');
+
+    if (deviceId === THE_GUY_DEVICE_ID) {
+      const viewerId = session.user.id;
+      const { rowCount: blocked } = await client.query(
+        'SELECT 1 FROM device_viewer_blocks WHERE device_id = $1 AND viewer_id = $2',
+        [deviceId, viewerId],
+      );
+      if (blocked) throw new HttpError(403, 'You do not have access to this device.');
+      if (await hasPendingRevocations(client, { deviceId, viewerId })) {
+        throw new HttpError(503, 'Broker revocation is pending. Retry shortly.');
+      }
+      return { shareId: null, expiresAt: currentSession.expires_at };
+    }
 
     const { rows: [share] } = await client.query<{ id: string }>(
       'SELECT id FROM device_shares WHERE device_id = $1 AND viewer_id = $2 AND revoked_at IS NULL',

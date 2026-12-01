@@ -15,6 +15,7 @@ import { ManagedLeases } from '../../dist/broker/leases.js';
 import { migrateDatabase } from '../../dist/db/migrations.js';
 import { createPool } from '../../dist/db/pool.js';
 import { DeviceStore } from '../../dist/devices.js';
+import { isolatedDatabase } from '../helpers/database.mjs';
 
 const exec = promisify(execFile);
 const testContainer = process.env.TEST_MQTT_RESTART_CONTAINER;
@@ -28,12 +29,13 @@ async function testDocker() {
   return run;
 }
 
-async function setup(t, { lifetimeSeconds = 90, wrapBroker = broker => broker } = {}) {
+async function setup(t, { lifetimeSeconds = 90, wrapBroker = broker => broker, isolated = false } = {}) {
   assert.ok(process.env.TEST_DATABASE_URL, 'Set TEST_DATABASE_URL to a disposable PostgreSQL database');
   const mqtt = await loadManagedMqttConfig();
   assert.ok(mqtt?.management.ca, 'Set the MQTT endpoints, management secret file, and test CA');
 
-  const pool = createPool(process.env.TEST_DATABASE_URL);
+  const database = isolated ? await isolatedDatabase() : null;
+  const pool = database?.pool ?? createPool(process.env.TEST_DATABASE_URL);
   const broker = new DynsecBroker(mqtt.management);
   const appBroker = wrapBroker(broker);
   const sessions = new AccountSessions(pool, 300);
@@ -43,7 +45,8 @@ async function setup(t, { lifetimeSeconds = 90, wrapBroker = broker => broker } 
   const app = buildApp({ checkReady: async () => {}, sessions, devices, revocations, leases });
   t.after(async () => {
     await app.close();
-    await pool.end();
+    if (database) await database.close();
+    else await pool.end();
   });
   await migrateDatabase(pool);
 
@@ -59,8 +62,7 @@ async function setup(t, { lifetimeSeconds = 90, wrapBroker = broker => broker } 
     return app.inject({ method, url, payload, headers });
   }
 
-  async function provision(owner) {
-    const deviceId = 'tracker-' + randomUUID();
+  async function provision(owner, deviceId = 'tracker-' + randomUUID()) {
     await devices.provision(deviceId, 'Broker test tracker', owner.id);
     return '/v1/devices/' + deviceId;
   }
@@ -258,6 +260,51 @@ test('share revocation disconnects every lease for that share while live deliver
   assert.equal((await request(owner, 'DELETE', revocationUrl)).statusCode, 204);
   assert.deepEqual((await request(viewer, 'GET', '/v1/devices')).json(), { devices: [] });
   await deliver(publisher, [control], telemetry, 'sample-11');
+});
+
+test('blocking a username on The Guy disconnects all its sessions and restore issues a new lease', async t => {
+  const { account, sessions, provision, grant, request, open, refused } = await setup(t, { isolated: true });
+  const owner = await account();
+  const viewer = await account();
+  const device = await provision(owner, 'demo-001');
+  const otherViewer = await account();
+  const secondSession = await sessions.login(viewer.login, 'disposable broker test account');
+  const firstGrant = await grant(viewer, device);
+  const secondGrant = await grant(secondSession, device);
+  const first = await open(firstGrant);
+  const second = await open(secondGrant);
+  const control = await open(await grant(otherViewer, device));
+  const publisher = await open(await grant(owner, device, 'publisher-session'));
+  const [telemetry] = firstGrant.topics;
+  assert.equal(telemetry, 'heading/v1/devices/demo-001/telemetry');
+  await Promise.all([first, second, control].map(client => subscribe(client, telemetry)));
+  assert.equal((await request(viewer, 'POST', device + '/publisher-session', {})).statusCode, 403);
+  await publishDenied(first, telemetry);
+  await deliver(publisher, [first, second, control], telemetry, 'before block');
+
+  const accessPath = device + '/viewers/' + viewer.login.toUpperCase();
+  const [blocked] = await Promise.all([
+    request(owner, 'PUT', accessPath, { blocked: true }),
+    disconnect(first),
+    disconnect(second),
+  ]);
+  assert.equal(blocked.statusCode, 200);
+  assert.deepEqual(blocked.json(), { username: viewer.login, blocked: true, cleanupPending: false });
+  await deliver(publisher, [control], telemetry, 'while blocked');
+  await refused(firstGrant);
+  await refused(secondGrant);
+  const signedInAgain = await sessions.login(viewer.login, 'disposable broker test account');
+  assert.deepEqual((await request(signedInAgain, 'GET', '/v1/devices')).json(), { devices: [] });
+  assert.equal((await request(signedInAgain, 'POST', device + '/mqtt-session', {})).statusCode, 403);
+
+  const restored = await request(owner, 'PUT', accessPath, { blocked: false });
+  assert.equal(restored.statusCode, 200);
+  assert.deepEqual(restored.json(), { username: viewer.login, blocked: false, cleanupPending: false });
+  const freshGrant = await grant(signedInAgain, device);
+  assert.notEqual(freshGrant.username, firstGrant.username);
+  const reconnected = await open(freshGrant);
+  await subscribe(reconnected, telemetry);
+  await deliver(publisher, [reconnected, control], telemetry, 'after restore');
 });
 
 test('logout revokes MQTT leases for its account session only', async t => {

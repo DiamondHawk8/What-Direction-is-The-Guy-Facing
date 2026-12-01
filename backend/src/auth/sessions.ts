@@ -8,7 +8,9 @@ import { hashPassword, verifyPassword } from './passwords.js';
 export type Account = { id: string; login: string };
 export type AccountSession = { id: string; user: Account; expiresAt: Date };
 
-function normalizeLogin(value: string): string {
+export const ACCOUNT_LOGIN = /^[a-z0-9][a-z0-9._-]{2,63}$/;
+
+export function normalizeLogin(value: string): string {
   return value.trim().toLowerCase();
 }
 
@@ -21,7 +23,7 @@ export class AccountSessions {
 
   async register(rawLogin: string, password: string): Promise<Account> {
     const login = normalizeLogin(rawLogin);
-    if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(login)) {
+    if (!ACCOUNT_LOGIN.test(login)) {
       throw new HttpError(400, 'Use 3 to 64 letters, digits, dots, underscores, or hyphens for your login.');
     }
 

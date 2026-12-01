@@ -11,6 +11,53 @@ const grant = (patch = {}) => ({
   topics: Object.values(topics(deviceId)), ...patch,
 });
 const response = value => new Response(JSON.stringify(value), { status: 200 });
+const user = { id: '11111111-1111-4111-8111-111111111111', login: 'the-guy' };
+const authReply = (patch = {}) => ({
+  accessToken: 'A'.repeat(43), expiresAt: new Date(Date.now() + 60_000).toISOString(), user, ...patch,
+});
+
+test('register and login create an authenticated client for identity and logout', async () => {
+  const requests = [];
+  const api = new AccountApi('https://api.example.test/api/', null, async (url, options) => {
+    requests.push({ url, options });
+    if (url.endsWith('/register') || url.endsWith('/me')) return response(user);
+    if (url.endsWith('/login')) return response(authReply());
+    return new Response(null, { status: 204 });
+  });
+  const password = 'a disposable password';
+  assert.deepEqual(await api.register(user.login, password), user);
+  const session = await api.login(user.login, password);
+  assert.deepEqual(session.user, user);
+  assert.ok(session.expiresAt > Date.now());
+  assert.deepEqual(await session.api.identity(), user);
+  await session.api.logout();
+
+  const [register, login, identity, logout] = requests;
+  for (const request of [register, login]) {
+    assert.equal(request.options.method, 'POST');
+    assert.equal(request.options.headers.Authorization, undefined);
+    assert.deepEqual(JSON.parse(request.options.body), { login: user.login, password });
+  }
+  assert.equal(identity.url, 'https://api.example.test/api/v1/me');
+  assert.equal(identity.options.headers.Authorization, 'Bearer ' + authReply().accessToken);
+  assert.equal(logout.url, 'https://api.example.test/api/v1/auth/logout');
+  assert.equal(logout.options.method, 'POST');
+  assert.equal(logout.options.headers.Authorization, identity.options.headers.Authorization);
+});
+
+test('sign-in rejects unsafe account replies and reports bad credentials without reading error bodies', async () => {
+  for (const patch of [
+    { accessToken: 'bad token' },
+    { expiresAt: new Date(Date.now() - 1000).toISOString() },
+    { user: { ...user, id: '../account' } },
+  ]) {
+    const api = new AccountApi('https://api.example.test', null, async () => response(authReply(patch)));
+    await assert.rejects(api.login(user.login, 'password'), /invalid/);
+  }
+  const api = new AccountApi('https://api.example.test', null, async () =>
+    new Response('arbitrary server error', { status: 401 }));
+  await assert.rejects(api.login(user.login, 'incorrect password'), { message: 'Invalid login or password.' });
+});
 
 test('account requests send a bearer token only to the configured HTTPS API', async () => {
   const requests = [];

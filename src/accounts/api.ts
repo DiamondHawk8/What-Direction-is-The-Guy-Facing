@@ -4,6 +4,8 @@ import type { MqttConnection } from '../sources/connection.ts';
 
 export type AccountDevice = { id: string; name: string; role: 'owner' | 'viewer' };
 export type DeviceShare = { id: string; viewerId: string };
+export type AccountUser = { id: string; login: string };
+export type SignedInAccount = { api: AccountApi; user: AccountUser; expiresAt: number };
 type Fetch = typeof fetch;
 
 export class AccountApiError extends ConnectionSetupError {
@@ -33,18 +35,28 @@ function devicePath(deviceId: string): string {
   return 'v1/devices/' + encodeURIComponent(deviceId);
 }
 
+function accountUser(value: unknown): AccountUser {
+  const user = object(value);
+  const id = text(user.id, 36);
+  const login = text(user.login, 64);
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
+      !/^[a-z0-9][a-z0-9._-]{2,63}$/.test(login)) {
+    throw new ConnectionSetupError('The account API returned an invalid identity.');
+  }
+  return { id, login };
+}
 
 export class AccountApi {
   private readonly baseUrl: string;
-  private readonly token: string;
+  private readonly token: string | null;
   private readonly request: Fetch;
 
-  constructor(baseUrl: string, token: string, request: Fetch = (input, init) => fetch(input, init)) {
+  constructor(baseUrl: string, token: string | null = null, request: Fetch = (input, init) => fetch(input, init)) {
     this.baseUrl = secureUrl(baseUrl, 'https:').replace(/\/$/, '') + '/';
-    if (!token.trim() || token.length > 4096 || /[\r\n]/.test(token)) {
-      throw new ConnectionSetupError('Enter a valid account access token.');
+    if (token !== null && (!token.trim() || token.length > 4096 || /[\r\n]/.test(token))) {
+      throw new ConnectionSetupError('The account API returned an invalid session.');
     }
-    this.token = token.trim();
+    this.token = token?.trim() ?? null;
     this.request = request;
   }
 
@@ -63,11 +75,14 @@ export class AccountApi {
   }
 
   private async performRequest(path: string, method: string, body: unknown, signal: AbortSignal): Promise<unknown> {
+    const headers: Record<string, string> = {};
+    if (this.token) headers.Authorization = 'Bearer ' + this.token;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
     let response: Response;
     try {
       response = await this.request(this.baseUrl + path, {
         method,
-        headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' },
+        headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         signal,
         redirect: 'error',
@@ -75,12 +90,19 @@ export class AccountApi {
         credentials: 'omit',
       });
     } catch {
-      throw new ConnectionSetupError('The account API is unreachable. Check its address and connection.');
+      throw new ConnectionSetupError('Could not reach the account service. Try again when connected.');
     }
     if (!response.ok) {
-      const message = response.status === 401 ? 'Your account session expired. Connect the account again.'
-        : response.status === 403 ? 'Your account does not have permission for this device or action.'
-        : 'The account API could not complete the request.';
+      let message = 'The account service could not complete the request.';
+      if (response.status === 401) {
+        message = path === 'v1/auth/login' ? 'Invalid login or password.' : 'Your session expired. Sign in again.';
+      } else if (response.status === 403) {
+        message = 'Your account does not have permission for this device or action.';
+      } else if (response.status === 409 && path === 'v1/auth/register') {
+        message = 'That login is already in use.';
+      } else if (response.status === 429) {
+        message = 'Too many attempts. Try again in a minute.';
+      }
       throw new AccountApiError(response.status, message);
     }
     if (response.status === 204) return null;
@@ -91,6 +113,29 @@ export class AccountApi {
     } catch {
       throw new ConnectionSetupError('The account API returned invalid JSON.');
     }
+  }
+
+  async register(login: string, password: string, signal?: AbortSignal): Promise<AccountUser> {
+    const result = await this.call('v1/auth/register', 'POST', { login, password }, signal);
+    return accountUser(result);
+  }
+
+  async login(login: string, password: string, signal?: AbortSignal): Promise<SignedInAccount> {
+    const result = object(await this.call('v1/auth/login', 'POST', { login, password }, signal));
+    const token = text(result.accessToken, 43);
+    const expiresAt = Date.parse(text(result.expiresAt));
+    if (!/^[a-zA-Z0-9_-]{43}$/.test(token) || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      throw new ConnectionSetupError('The account API returned an invalid or expired session.');
+    }
+    return { api: new AccountApi(this.baseUrl, token, this.request), user: accountUser(result.user), expiresAt };
+  }
+
+  async identity(signal?: AbortSignal): Promise<AccountUser> {
+    return accountUser(await this.call('v1/me', 'GET', undefined, signal));
+  }
+
+  async logout(signal?: AbortSignal): Promise<void> {
+    await this.call('v1/auth/logout', 'POST', undefined, signal);
   }
 
   async devices(signal?: AbortSignal): Promise<AccountDevice[]> {

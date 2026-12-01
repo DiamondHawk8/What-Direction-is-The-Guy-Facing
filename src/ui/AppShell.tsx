@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useSources } from '../useSources.ts';
+import type { SourceController } from '../useSources.ts';
 import { activitySourceLabel, describeSource } from '../core/source.ts';
 import { useViewer } from '../useViewer.ts';
 import { useActivity } from '../useActivity.ts';
 import { useAppearance } from './AppearanceProvider.tsx';
-import { AppText } from './components.tsx';
+import { AppText, Button, commonStyles } from './components.tsx';
 import { Icon } from './Icon.tsx';
 import { ViewerScreen } from './ViewerScreen.tsx';
 import { ActivityScreen } from './ActivityScreen.tsx';
@@ -20,15 +21,38 @@ export type AppShellProps = {
   renderActivityDetails?: (details: ReactNode) => ReactNode;
 };
 
+function ChooseSource({ sources, openSettings }: { sources: SourceController; openSettings: () => void }) {
+  const { palette } = useAppearance();
+  return (
+    <ScrollView contentContainerStyle={commonStyles.page} testID="choose-source">
+      {sources.error ? (
+        <AppText accessibilityRole="alert" style={[commonStyles.body, { color: palette.colors.error }]}>{sources.error}</AppText>
+      ) : (
+        <AppText style={commonStyles.body}>
+          {sources.account ? 'Choose an authorized device or try the local simulator.' :
+            sources.accountAvailable ? 'Sign in to see your devices, or try the local simulator.' : 'Try the local simulator.'}
+        </AppText>
+      )}
+      <View style={commonStyles.buttonRow}>
+        {sources.accountAvailable && (
+          <Button label={sources.account ? 'Choose a device' : 'Sign in'} onPress={openSettings} />
+        )}
+        <Button label="Use local simulator" secondary={sources.accountAvailable} onPress={sources.useSimulator} />
+      </View>
+    </ScrollView>
+  );
+}
+
 export function AppShell({ headerAction, renderActivityDetails }: AppShellProps) {
   const { palette } = useAppearance();
   const { colors } = palette;
   const [activeTab, setActiveTab] = useState(0);
   const sources = useSources();
   const { active } = sources;
-  const view = useViewer(active.feed, active.deviceId);
-  const source = describeSource(active.kind, view.sample?.source);
-  const { activity, collecting, toggleCollection, resetActivity } = useActivity(view, active.scope, active.kind);
+  const kind = active?.feed.kind ?? null;
+  const view = useViewer(active?.feed ?? null, active?.deviceId ?? null);
+  const source = kind ? describeSource(kind, view?.sample?.source) : null;
+  const { activity, collecting, toggleCollection, resetActivity } = useActivity(view, sources.scope, kind);
   const swipe = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, gesture) =>
       Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.8,
@@ -48,29 +72,30 @@ export function AppShell({ headerAction, renderActivityDetails }: AppShellProps)
             {activeTab === 0 ? 'The Guy' : tabs[activeTab].label}
           </AppText>
           <View style={styles.headerActions}>
-            <View style={[styles.demo, { borderColor: colors.border }]}>
+            {source && <View style={[styles.demo, { borderColor: colors.border }]}>
               <AppText style={[styles.demoText, { color: colors.secondary }]}>{source.badge}</AppText>
-            </View>
+            </View>}
             {headerAction}
           </View>
         </View>
 
         <View style={styles.content} {...swipe.panHandlers} testID="page-content">
-          {activeTab === 0 && <ViewerScreen view={view} source={source} />}
-          {activeTab === 1 && (
+          {activeTab < 2 && !active && <ChooseSource sources={sources} openSettings={() => setActiveTab(2)} />}
+          {activeTab === 0 && view && source && <ViewerScreen view={view} source={source} />}
+          {activeTab === 1 && active && kind && (
             <ActivityScreen
               activity={activity}
-              sourceLabel={activitySourceLabel(activity, active.kind)}
+              sourceLabel={activitySourceLabel(activity, kind)}
               deviceId={active.deviceId}
               collecting={collecting}
-              onToggleCollection={active.kind === 'mqtt' && active.feed ? toggleCollection : undefined}
+              onToggleCollection={kind === 'mqtt' ? toggleCollection : undefined}
               onReset={resetActivity}
               renderDetails={renderActivityDetails}
             />
           )}
           {activeTab === 2 && (
             <SettingsScreen
-              view={view} source={source} sources={sources}
+              view={view} source={source} sources={sources} onView={() => setActiveTab(0)}
             />
           )}
         </View>

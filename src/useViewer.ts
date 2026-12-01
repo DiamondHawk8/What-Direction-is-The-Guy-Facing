@@ -12,15 +12,12 @@ const clock = (): Clock => ({
 });
 
 // Connects a feed to the viewer engine
-export function useViewer(feed: HeadingFeed | null, deviceId: string): Snapshot {
-  const engine = useMemo(() => new ViewerEngine(deviceId), [feed, deviceId]);
-  const [rendered, setRendered] = useState(() => ({
-    engine,
-    snapshot: engine.snapshot(clock()),
-  }));
+export function useViewer(feed: HeadingFeed | null, deviceId: string | null): Snapshot | null {
+  const engine = useMemo(() => deviceId === null ? null : new ViewerEngine(deviceId), [feed, deviceId]);
+  const [rendered, setRendered] = useState<{ engine: ViewerEngine; snapshot: Snapshot } | null>(null);
 
   useEffect(() => {
-    if (!feed) return;
+    if (!feed || !engine) return;
     let running = false;
     let stopObserving: (() => void) | null = null;
     let interval: ReturnType<typeof setInterval> | null = null;
@@ -96,5 +93,6 @@ export function useViewer(feed: HeadingFeed | null, deviceId: string): Snapshot 
   }, [engine, feed]);
 
   // Source changes must not show the previous live state for one render
-  return rendered.engine === engine ? rendered.snapshot : engine.snapshot(clock());
+  if (!engine) return null;
+  return rendered?.engine === engine ? rendered.snapshot : engine.snapshot(clock());
 }

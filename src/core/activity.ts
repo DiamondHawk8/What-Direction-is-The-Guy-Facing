@@ -27,7 +27,7 @@ export function emptyActivity(): Activity {
   };
 }
 
-export function beginActivitySession(scope: number, kind: FeedKind): ActivitySession {
+export function beginActivitySession(scope: number, kind: FeedKind | null): ActivitySession {
   return { scope, collecting: kind === 'simulation', activity: emptyActivity() };
 }
 

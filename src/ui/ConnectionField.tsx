@@ -1,14 +1,20 @@
 import { StyleSheet, TextInput, View } from 'react-native';
+import type { TextInputProps } from 'react-native';
 import { AppText } from './components.tsx';
 import { useAppearance } from './AppearanceProvider.tsx';
 
-export function ConnectionField({ label, value, onChange, placeholder, secret = false, maximum = 2048 }: {
+export function ConnectionField({
+  label, value, onChange, placeholder, secret = false, maximum = 2048, autoComplete, editable, onSubmitEditing,
+}: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   secret?: boolean;
   maximum?: number;
+  autoComplete?: TextInputProps['autoComplete'];
+  editable?: boolean;
+  onSubmitEditing?: () => void;
 }) {
   const { palette } = useAppearance();
   return (
@@ -22,6 +28,9 @@ export function ConnectionField({ label, value, onChange, placeholder, secret = 
         placeholderTextColor={palette.colors.secondary}
         autoCapitalize="none"
         autoCorrect={false}
+        autoComplete={autoComplete}
+        editable={editable}
+        onSubmitEditing={onSubmitEditing}
         secureTextEntry={secret}
         maxLength={maximum}
         style={[styles.input, {

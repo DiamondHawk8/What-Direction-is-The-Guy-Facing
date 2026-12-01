@@ -1,121 +1,84 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { SourceController } from '../useSources.ts';
 import type { Snapshot } from '../core/viewer.ts';
+import type { SourceController } from '../useSources.ts';
 import { useAppearance } from './AppearanceProvider.tsx';
+import { AccountForm } from './AccountForm.tsx';
 import { AppText, Button, commonStyles, SectionTitle } from './components.tsx';
-import { ConnectionField } from './ConnectionField.tsx';
 import { DeviceSharing } from './DeviceSharing.tsx';
 
-type Mode = 'simulation' | 'mqtt' | 'account';
-
-export function SourceSettings({ sources, view }: { sources: SourceController; view: Snapshot }) {
+export function SourceSettings({ sources, view, onView }: {
+  sources: SourceController;
+  view: Snapshot | null;
+  onView: () => void;
+}) {
   const { palette } = useAppearance();
   const { colors } = palette;
-  const [mode, setMode] = useState<Mode>(sources.active.managed ? 'account' : sources.active.kind);
-  const [url, setUrl] = useState(sources.lastManual?.url ?? '');
-  const [deviceId, setDeviceId] = useState(sources.lastManual?.deviceId ?? '');
-  const [username, setUsername] = useState(sources.lastManual?.username ?? '');
-  const [password, setPassword] = useState('');
-  const [apiUrl, setApiUrl] = useState('');
-  const [accessToken, setAccessToken] = useState('');
+  const { account, active, pending } = sources;
   const [sharingDeviceId, setSharingDeviceId] = useState<string | null>(null);
-  const sharingDevice = sources.account?.devices.find(device => device.id === sharingDeviceId && device.role === 'owner');
+  const sharingDevice = account?.devices?.find(device => device.id === sharingDeviceId && device.role === 'owner');
 
   return (
     <View style={[styles.panel, { borderColor: colors.border }]} testID="source-settings">
       <SectionTitle>Source & devices</SectionTitle>
-      <View style={commonStyles.buttonRow}>
-        {(['simulation', 'mqtt', 'account'] as const).map(value => (
-          <Button
-            key={value}
-            label={value === 'simulation' ? 'Simulator' : value === 'mqtt' ? 'MQTT' : 'Account'}
-            testID={'source-mode-' + value}
-            secondary={mode !== value}
-            selected={mode === value}
-            onPress={() => setMode(value)}
-          />
-        ))}
-      </View>
-      <AppText style={[styles.note, { color: colors.secondary }]}>
-        Active: {sources.active.name} · {view.connection}
+      <AppText accessibilityLiveRegion="polite" style={[styles.note, { color: colors.secondary }]}>
+        {active && view ? active.name + ' · ' + view.connection : 'No source selected'}
       </AppText>
+      <View style={commonStyles.buttonRow}>
+        <Button label="Use local simulator" secondary disabled={active?.feed.kind === 'simulation'} onPress={() => {
+          sources.useSimulator();
+          onView();
+        }} />
+        {active && <Button label="Disconnect source" secondary onPress={sources.disconnect} />}
+      </View>
 
-      {mode === 'simulation' && (
-        <Button label="Use local simulator" onPress={sources.useSimulator} />
-      )}
-
-      {mode === 'mqtt' && (
+      {account ? (
         <View style={commonStyles.section}>
-          <ConnectionField label="Broker WebSocket URL" value={url} onChange={setUrl} placeholder="wss://broker.example.com/mqtt" />
-          <ConnectionField label="Device ID" value={deviceId} onChange={setDeviceId} placeholder="device-001" maximum={64} />
-          {sources.recentDevices.length > 0 && (
-            <>
-              <SectionTitle>Recent device IDs</SectionTitle>
+          <AppText style={styles.deviceName}>{account.user.login}</AppText>
+          <View style={styles.accountId}>
+            <SectionTitle>Account ID</SectionTitle>
+            <AppText selectable style={[styles.note, { color: colors.secondary }]}>{account.user.id}</AppText>
+          </View>
+          <View style={commonStyles.buttonRow}>
+            <Button
+              label={pending === 'devices' ? 'Loading devices…' : 'Refresh devices'}
+              onPress={() => void sources.refreshDevices()}
+              disabled={pending !== null}
+              secondary
+            />
+            <Button label="Sign out" secondary onPress={() => {
+              setSharingDeviceId(null);
+              void sources.signOut();
+            }} />
+          </View>
+          <SectionTitle>Authorized devices</SectionTitle>
+          {account.devices?.length === 0 && <AppText>No devices are shared with or owned by this account.</AppText>}
+          {account.devices?.map(device => (
+            <View key={device.id} style={[styles.device, { borderColor: colors.border }]}>
+              <AppText style={styles.deviceName}>{device.name}</AppText>
+              <AppText style={[styles.note, { color: colors.secondary }]}>
+                {device.id} · {device.role === 'owner' ? 'Owner' : 'Shared viewer'}
+              </AppText>
               <View style={commonStyles.buttonRow}>
-                {sources.recentDevices.map(id => <Button key={id} label={id} secondary onPress={() => setDeviceId(id)} />)}
+                <Button label={'View ' + device.name} disabled={pending !== null} onPress={() => {
+                  if (sources.connectDevice(device.id)) onView();
+                }} />
+                {device.role === 'owner' && (
+                  <Button
+                    label={sharingDeviceId === device.id ? 'Close sharing' : 'Manage sharing'}
+                    secondary
+                    onPress={() => setSharingDeviceId(sharingDeviceId === device.id ? null : device.id)}
+                  />
+                )}
               </View>
-            </>
-          )}
-          <ConnectionField label="Broker username" value={username} onChange={setUsername} maximum={256} />
-          <ConnectionField label="Broker password" value={password} onChange={setPassword} secret maximum={4096} />
-          <Button label="Connect MQTT" onPress={() => {
-            if (sources.connectManual({ url, deviceId, username, password })) setPassword('');
-          }} />
-          <AppText style={[styles.note, { color: colors.secondary }]}>
-            MQTT 5 over secure WebSockets. Enter viewer-only broker credentials; TLS verification stays enabled.
-          </AppText>
+            </View>
+          ))}
+          {sharingDevice && <DeviceSharing api={account.api} device={sharingDevice} onFailure={sources.sharingFailed} />}
         </View>
-      )}
-
-      {mode === 'account' && (
-        <View style={commonStyles.section}>
-          <AppText style={[styles.note, { color: colors.secondary }]}>
-            Connect to an account service to view assigned devices and manage sharing.
-          </AppText>
-          {!sources.account && (
-            <>
-              <ConnectionField label="Account API URL" value={apiUrl} onChange={setApiUrl} placeholder="https://api.example.com/" />
-              <ConnectionField label="Account access token" value={accessToken} onChange={setAccessToken} secret maximum={4096} />
-              <Button label={sources.accountBusy ? 'Loading devices…' : 'Connect account API'} disabled={sources.accountBusy} onPress={() => {
-                const token = accessToken;
-                setAccessToken('');
-                void sources.connectAccount(apiUrl, token);
-              }} />
-            </>
-          )}
-          {sources.account && (
-            <>
-              <SectionTitle>Authorized devices</SectionTitle>
-              {sources.account.devices.length === 0 && <AppText>No devices have been assigned or shared with this account.</AppText>}
-              {sources.account.devices.map(device => (
-                <View key={device.id} style={[styles.device, { borderColor: colors.border }]}>
-                  <AppText style={styles.deviceName}>{device.name}</AppText>
-                  <AppText style={[styles.note, { color: colors.secondary }]}>{device.id} · {device.role === 'owner' ? 'Owner' : 'Shared viewer'}</AppText>
-                  <Button label={'View ' + device.name} secondary disabled={sources.accountBusy} onPress={() => sources.connectDevice(device)} />
-                  {device.role === 'owner' && (
-                    <Button label={sharingDeviceId === device.id ? 'Close sharing' : 'Manage sharing'} secondary onPress={() =>
-                      setSharingDeviceId(sharingDeviceId === device.id ? null : device.id)
-                    } />
-                  )}
-                </View>
-              ))}
-              <View style={commonStyles.buttonRow}>
-                <Button label="Refresh devices" secondary disabled={sources.accountBusy} onPress={() => void sources.refreshDevices()} />
-                <Button label="Disconnect account" secondary onPress={sources.signOut} />
-              </View>
-              {sharingDevice && <DeviceSharing api={sources.account.api} device={sharingDevice} onFailure={sources.handleAccountError} />}
-            </>
-          )}
-        </View>
-      )}
+      ) : <AccountForm sources={sources} />}
 
       {!!sources.error && <AppText accessibilityRole="alert" style={[styles.note, { color: colors.error }]}>{sources.error}</AppText>}
-      {!!view.detail && <AppText accessibilityLiveRegion="polite" style={[styles.note, { color: colors.secondary }]}>{view.detail}</AppText>}
-      <Button label="Disconnect source" secondary disabled={!sources.active.feed} onPress={sources.disconnect} />
-      <AppText style={[styles.note, { color: colors.secondary }]}>
-        Connection credentials stay in memory for this app session. Changing source or device clears the current reading and statistics.
-      </AppText>
+      {!!view?.detail && <AppText style={[styles.note, { color: colors.secondary }]}>{view.detail}</AppText>}
     </View>
   );
 }
@@ -123,6 +86,7 @@ export function SourceSettings({ sources, view }: { sources: SourceController; v
 const styles = StyleSheet.create({
   panel: { gap: 14, paddingBottom: 22, borderBottomWidth: 1 },
   note: { fontSize: 12, lineHeight: 19 },
+  accountId: { gap: 2 },
   device: { gap: 9, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   deviceName: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
 });

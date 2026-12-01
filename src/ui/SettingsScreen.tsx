@@ -23,18 +23,19 @@ const motionOptions: { id: MotionProfile; label: string }[] = [
 ];
 
 type SettingsProps = {
-  view: Snapshot;
-  source: SourceDescription;
+  view: Snapshot | null;
+  source: SourceDescription | null;
   sources: SourceController;
+  onView: () => void;
 };
 
-export function SettingsScreen({ view, source, sources }: SettingsProps) {
+export function SettingsScreen({ view, source, sources, onView }: SettingsProps) {
   const { profile, changeProfile: onProfile, pause: onPause, resume: onResume } = sources;
   const { palette, preferences, dispatch } = useAppearance();
   const { colors } = palette;
   return (
-    <ScrollView contentContainerStyle={commonStyles.page} testID="settings-page">
-      <SourceSettings sources={sources} view={view} />
+    <ScrollView contentContainerStyle={commonStyles.page} keyboardShouldPersistTaps="handled" testID="settings-page">
+      <SourceSettings sources={sources} view={view} onView={onView} />
       <View style={commonStyles.section}>
         <SectionTitle>Appearance</SectionTitle>
         <View style={styles.options}>
@@ -78,7 +79,7 @@ export function SettingsScreen({ view, source, sources }: SettingsProps) {
         </View>
       </View>
 
-      {sources.active.kind === 'simulation' && <View style={[styles.section, { borderColor: colors.border }]}>
+      {sources.active?.feed.kind === 'simulation' && view && source && <View style={[styles.section, { borderColor: colors.border }]}>
         <SectionTitle>Simulator movement</SectionTitle>
         <View style={styles.options}>
           {motionOptions.map(option => (
@@ -107,7 +108,7 @@ export function SettingsScreen({ view, source, sources }: SettingsProps) {
       <View style={[styles.section, { borderColor: colors.border }]}>
         <SectionTitle>About this prototype</SectionTitle>
         <DetailRow label="Version" value="0.1.0" />
-        <DetailRow label="Source" value={source.label} />
+        <DetailRow label="Source" value={source?.label ?? 'No source selected'} />
         <AppText style={[styles.note, { color: colors.secondary }]}>
           Swipe left or right to change pages, or use the bottom tabs. Appearance choices last for this app session only.
         </AppText>

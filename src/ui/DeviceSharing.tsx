@@ -8,7 +8,7 @@ import { ConnectionField } from './ConnectionField.tsx';
 export function DeviceSharing({ api, device, onFailure }: {
   api: AccountApi;
   device: AccountDevice;
-  onFailure: (reason: unknown) => void;
+  onFailure: (api: AccountApi, reason: unknown) => void;
 }) {
   const { palette } = useAppearance();
   const [shares, setShares] = useState<DeviceShare[]>([]);
@@ -26,7 +26,7 @@ export function DeviceSharing({ api, device, onFailure }: {
     api.shares(device.id, controller.signal).then(result => {
       if (!controller.signal.aborted) setShares(result);
     }).catch(reason => {
-      if (!controller.signal.aborted) failure.current(reason);
+      if (!controller.signal.aborted) failure.current(api, reason);
     }).finally(() => {
       if (!controller.signal.aborted) setBusy(false);
     });
@@ -49,7 +49,7 @@ export function DeviceSharing({ api, device, onFailure }: {
         setViewerId('');
       }
     } catch (reason) {
-      if (!controller.signal.aborted) failure.current(reason);
+      if (!controller.signal.aborted) failure.current(api, reason);
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }

@@ -10,6 +10,7 @@ export type ConnectionProvider = (signal: AbortSignal) => MqttConnection | Promi
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
 const SUBSCRIBE_TIMEOUT_MS = 10_000;
+const ADMINISTRATIVE_DISCONNECT = 152;
 
 // MQTT reason codes: unavailable, busy, shutting down, keepalive timeout,
 // and connection-rate limiting. All other protocol failures stay closed.
@@ -179,6 +180,11 @@ export class MqttFeed implements HeadingFeed {
       });
       client.on('disconnect', packet => {
         if (!current()) return;
+        if (packet.reasonCode === ADMINISTRATIVE_DISCONNECT) {
+          // The broker can end an expired or revoked lease. Check access again with the API.
+          this.scheduleRetry('The broker ended this lease.');
+          return;
+        }
         if (packet.reasonCode === 0 || packet.reasonCode === undefined || RETRYABLE_REASON_CODES.has(packet.reasonCode)) {
           this.scheduleRetry('The broker disconnected the viewer.');
         } else {

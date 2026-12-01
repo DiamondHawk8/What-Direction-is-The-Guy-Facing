@@ -1,12 +1,15 @@
 import { DEVICE_ID, topics } from '../core/contract.ts';
-import { ConnectionSetupError, secureUrl, validateConnection } from '../sources/connection.ts';
+import { ConnectionSetupError, RetryableConnectionSetupError, secureUrl, validateConnection } from '../sources/connection.ts';
 import type { MqttConnection } from '../sources/connection.ts';
 
 export type AccountDevice = { id: string; name: string; role: 'owner' | 'viewer' };
 export type DeviceShare = { id: string; viewerId: string };
+export type ViewerAccess = { username: string; blocked: boolean; cleanupPending: boolean };
 export type AccountUser = { id: string; login: string };
 export type SignedInAccount = { api: AccountApi; user: AccountUser; expiresAt: number };
 type Fetch = typeof fetch;
+export const THE_GUY_DEVICE_ID = 'demo-001';
+export const ACCOUNT_LOGIN = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 
 export class AccountApiError extends ConnectionSetupError {
   readonly status: number;
@@ -40,10 +43,20 @@ function accountUser(value: unknown): AccountUser {
   const id = text(user.id, 36);
   const login = text(user.login, 64);
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
-      !/^[a-z0-9][a-z0-9._-]{2,63}$/.test(login)) {
+      !ACCOUNT_LOGIN.test(login)) {
     throw new ConnectionSetupError('The account API returned an invalid identity.');
   }
   return { id, login };
+}
+
+function viewerAccess(value: unknown): ViewerAccess {
+  const viewer = object(value);
+  const username = text(viewer.username, 64);
+  if (!ACCOUNT_LOGIN.test(username) || typeof viewer.blocked !== 'boolean' ||
+      typeof viewer.cleanupPending !== 'boolean') {
+    throw new ConnectionSetupError('The account API returned invalid viewer access.');
+  }
+  return { username, blocked: viewer.blocked, cleanupPending: viewer.cleanupPending };
 }
 
 export class AccountApi {
@@ -93,6 +106,9 @@ export class AccountApi {
       throw new ConnectionSetupError('Could not reach the account service. Try again when connected.');
     }
     if (!response.ok) {
+      if (response.status === 503 && path.endsWith('/mqtt-session')) {
+        throw new RetryableConnectionSetupError('Waiting for broker authorization.');
+      }
       let message = 'The account service could not complete the request.';
       if (response.status === 401) {
         message = path === 'v1/auth/login' ? 'Invalid login or password.' : 'Your session expired. Sign in again.';
@@ -100,6 +116,8 @@ export class AccountApi {
         message = 'Your account does not have permission for this device or action.';
       } else if (response.status === 409 && path === 'v1/auth/register') {
         message = 'That login is already in use.';
+      } else if (response.status === 404 && method === 'PUT' && path.includes('/viewers/')) {
+        message = 'No account with that username.';
       } else if (response.status === 429) {
         message = 'Too many attempts. Try again in a minute.';
       }
@@ -149,7 +167,8 @@ export class AccountApi {
       if (!DEVICE_ID.test(id) || (item.role !== 'owner' && item.role !== 'viewer')) {
         throw new ConnectionSetupError('The account API returned invalid device permissions.');
       }
-      return { id, name: text(item.name, 80), role: item.role } as AccountDevice;
+      const name = text(item.name, 80);
+      return { id, name: id === THE_GUY_DEVICE_ID ? 'The Guy' : name, role: item.role } as AccountDevice;
     });
     if (new Set(devices.map(device => device.id)).size !== devices.length) {
       throw new ConnectionSetupError('The account API returned duplicate devices.');
@@ -201,5 +220,20 @@ export class AccountApi {
   async removeShare(deviceId: string, shareId: string, signal?: AbortSignal): Promise<void> {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(shareId)) throw new ConnectionSetupError('Invalid share ID.');
     await this.call(devicePath(deviceId) + '/shares/' + encodeURIComponent(shareId), 'DELETE', undefined, signal);
+  }
+
+  async viewers(deviceId: string, signal?: AbortSignal): Promise<ViewerAccess[]> {
+    const result = object(await this.call(devicePath(deviceId) + '/viewers', 'GET', undefined, signal));
+    if (!Array.isArray(result.viewers)) throw new ConnectionSetupError('The account API returned an invalid viewer list.');
+    return result.viewers.map(viewerAccess);
+  }
+
+  async setViewerBlocked(deviceId: string, rawUsername: string, blocked: boolean, signal?: AbortSignal): Promise<ViewerAccess> {
+    const username = rawUsername.trim().toLowerCase();
+    if (!ACCOUNT_LOGIN.test(username)) throw new ConnectionSetupError('Enter a valid viewer username.');
+    const path = devicePath(deviceId) + '/viewers/' + encodeURIComponent(username);
+    const result = viewerAccess(await this.call(path, 'PUT', { blocked }, signal));
+    if (result.username !== username) throw new ConnectionSetupError('The account API returned a different viewer.');
+    return result;
   }
 }

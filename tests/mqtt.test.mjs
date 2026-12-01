@@ -329,6 +329,35 @@ test('an account grant opens the selected device feed and a denied refresh close
   assert.equal(events.at(-1).state, 'error');
 });
 
+test('a restored viewer waits for broker cleanup and connects only with fresh authorization', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let attempts = 0;
+  const api = new AccountApi('https://account.example.test', 'account-access-token', async () => {
+    if (++attempts === 1) return new Response(null, { status: 503 });
+    return Response.json({
+      ...config(),
+      username: 'restored-viewer',
+      password: 'fresh-lease-password',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      topics: Object.values(topic),
+    });
+  });
+  const { clients, events } = setup(t, signal => api.mqttSession(deviceId, signal));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(clients.length, 0);
+  assert.equal(events.at(-1).state, 'disconnected');
+  assert.match(events.at(-1).detail, /Waiting for broker authorization/);
+
+  t.mock.timers.tick(2000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attempts, 2);
+  assert.equal(clients.length, 1);
+  assert.equal(clients[0].options.username, 'restored-viewer');
+  clients[0].emit('connect');
+  clients[0].accept();
+  assert.equal(events.at(-1).state, 'connected');
+});
+
 test('subscription timeouts retry while unknown socket errors remain sanitized and terminal', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const first = setup(t);

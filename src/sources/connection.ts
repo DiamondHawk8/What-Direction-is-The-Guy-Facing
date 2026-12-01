@@ -10,6 +10,7 @@ export type MqttConnection = {
 };
 
 export class ConnectionSetupError extends Error {}
+export class RetryableConnectionSetupError extends ConnectionSetupError {}
 
 export function secureUrl(value: string, protocol: 'https:' | 'wss:'): string {
   let url: URL;

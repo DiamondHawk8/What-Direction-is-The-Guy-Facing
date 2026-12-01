@@ -1,6 +1,6 @@
 import type { IClientOptions, MqttClient } from 'mqtt';
 import { topics } from '../core/contract.ts';
-import { ConnectionSetupError, validateConnection } from './connection.ts';
+import { ConnectionSetupError, RetryableConnectionSetupError, validateConnection } from './connection.ts';
 import type { MqttConnection } from './connection.ts';
 import type { ConnectionState, FeedSink, HeadingFeed } from './types.ts';
 
@@ -197,7 +197,9 @@ export class MqttFeed implements HeadingFeed {
       });
     } catch (error) {
       if (!current()) return;
-      if (error instanceof ConnectionSetupError) {
+      if (error instanceof RetryableConnectionSetupError) {
+        this.scheduleRetry(error.message);
+      } else if (error instanceof ConnectionSetupError) {
         this.fail(error.message);
       } else {
         this.handleError(error);

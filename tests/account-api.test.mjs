@@ -112,6 +112,32 @@ test('invalid device permissions and duplicate devices are rejected', async () =
   }
 });
 
+test('the authorized demo tracker is shown as The Guy and other device names are preserved', async () => {
+  const devices = [
+    { id: 'demo-001', name: 'Old demo name', role: 'viewer' },
+    { id: deviceId, name: 'Private tracker', role: 'owner' },
+  ];
+  const api = new AccountApi('https://api.example.test', 'test-token', async () => response({ devices }));
+  assert.deepEqual(await api.devices(), [{ ...devices[0], name: 'The Guy' }, devices[1]]);
+});
+
+test('viewer controls use a normalized username and surface pending broker cleanup', async () => {
+  const viewer = { username: 'a.viewer', blocked: true, cleanupPending: true };
+  const api = new AccountApi('https://api.example.test', 'test-token', async (url, options) => {
+    if (options.method === 'GET') {
+      assert.equal(url, 'https://api.example.test/v1/devices/demo-001/viewers');
+      return response({ viewers: [viewer] });
+    }
+    assert.equal(url, 'https://api.example.test/v1/devices/demo-001/viewers/a.viewer');
+    assert.equal(options.method, 'PUT');
+    assert.deepEqual(JSON.parse(options.body), { blocked: false });
+    return Response.json({ ...viewer, blocked: false }, { status: 202 });
+  });
+  assert.deepEqual(await api.viewers('demo-001'), [viewer]);
+  assert.deepEqual(await api.setViewerBlocked('demo-001', ' A.Viewer ', false), { ...viewer, blocked: false });
+  await assert.rejects(api.setViewerBlocked('demo-001', '../a.viewer', true), /valid viewer username/);
+});
+
 test('sharing operations use device-specific endpoints and cannot traverse paths', async () => {
   const requests = [];
   const api = new AccountApi('https://api.example.test', 'test-token', async (url, options) => {

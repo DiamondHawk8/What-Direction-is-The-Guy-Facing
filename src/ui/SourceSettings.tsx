@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { THE_GUY_DEVICE_ID } from '../accounts/api.ts';
 import type { Snapshot } from '../core/viewer.ts';
 import type { SourceController } from '../useSources.ts';
 import { useAppearance } from './AppearanceProvider.tsx';
 import { AccountForm } from './AccountForm.tsx';
 import { AppText, Button, commonStyles, SectionTitle } from './components.tsx';
 import { DeviceSharing } from './DeviceSharing.tsx';
+import { DeviceViewers } from './DeviceViewers.tsx';
 
 export function SourceSettings({ sources, view, onView }: {
   sources: SourceController;
@@ -52,12 +54,12 @@ export function SourceSettings({ sources, view, onView }: {
             }} />
           </View>
           <SectionTitle>Authorized devices</SectionTitle>
-          {account.devices?.length === 0 && <AppText>No devices are shared with or owned by this account.</AppText>}
+          {account.devices?.length === 0 && <AppText>No trackers are available to this account.</AppText>}
           {account.devices?.map(device => (
             <View key={device.id} style={[styles.device, { borderColor: colors.border }]}>
               <AppText style={styles.deviceName}>{device.name}</AppText>
               <AppText style={[styles.note, { color: colors.secondary }]}>
-                {device.id} · {device.role === 'owner' ? 'Owner' : 'Shared viewer'}
+                {device.id} · {device.role === 'owner' ? 'Owner' : device.id === THE_GUY_DEVICE_ID ? 'Viewer' : 'Shared viewer'}
               </AppText>
               <View style={commonStyles.buttonRow}>
                 <Button label={'View ' + device.name} disabled={pending !== null} onPress={() => {
@@ -65,7 +67,8 @@ export function SourceSettings({ sources, view, onView }: {
                 }} />
                 {device.role === 'owner' && (
                   <Button
-                    label={sharingDeviceId === device.id ? 'Close sharing' : 'Manage sharing'}
+                    label={sharingDeviceId === device.id ? 'Close access settings' :
+                      device.id === THE_GUY_DEVICE_ID ? 'Manage viewers' : 'Manage sharing'}
                     secondary
                     onPress={() => setSharingDeviceId(sharingDeviceId === device.id ? null : device.id)}
                   />
@@ -73,7 +76,12 @@ export function SourceSettings({ sources, view, onView }: {
               </View>
             </View>
           ))}
-          {sharingDevice && <DeviceSharing api={account.api} device={sharingDevice} onFailure={sources.sharingFailed} />}
+          {sharingDevice?.id === THE_GUY_DEVICE_ID && (
+            <DeviceViewers api={account.api} ownerLogin={account.user.login} onFailure={sources.sharingFailed} />
+          )}
+          {sharingDevice && sharingDevice.id !== THE_GUY_DEVICE_ID && (
+            <DeviceSharing api={account.api} device={sharingDevice} onFailure={sources.sharingFailed} />
+          )}
         </View>
       ) : <AccountForm sources={sources} />}
 

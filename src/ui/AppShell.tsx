@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { THE_GUY_DEVICE_ID } from '../accounts/api.ts';
 import { useSources } from '../useSources.ts';
 import type { SourceController } from '../useSources.ts';
 import { activitySourceLabel, describeSource } from '../core/source.ts';
@@ -23,11 +24,12 @@ export type AppShellProps = {
 
 function ChooseSource({ sources, openSettings }: { sources: SourceController; openSettings: () => void }) {
   const { palette } = useAppearance();
+  const canViewTheGuy = sources.account?.devices?.some(device => device.id === THE_GUY_DEVICE_ID) ?? false;
   return (
     <ScrollView contentContainerStyle={commonStyles.page} testID="choose-source">
       {sources.error ? (
         <AppText accessibilityRole="alert" style={[commonStyles.body, { color: palette.colors.error }]}>{sources.error}</AppText>
-      ) : (
+      ) : !canViewTheGuy && (
         <AppText style={commonStyles.body}>
           {sources.account ? 'Choose an authorized device or try the local simulator.' :
             sources.accountAvailable ? 'Sign in to see your devices, or try the local simulator.' : 'Try the local simulator.'}
@@ -35,7 +37,11 @@ function ChooseSource({ sources, openSettings }: { sources: SourceController; op
       )}
       <View style={commonStyles.buttonRow}>
         {sources.accountAvailable && (
-          <Button label={sources.account ? 'Choose a device' : 'Sign in'} onPress={openSettings} />
+          <Button
+            label={canViewTheGuy ? 'View The Guy' : sources.account ? 'Choose a device' : 'Sign in'}
+            disabled={canViewTheGuy && sources.pending !== null}
+            onPress={canViewTheGuy ? () => { sources.connectDevice(THE_GUY_DEVICE_ID); } : openSettings}
+          />
         )}
         <Button label="Use local simulator" secondary={sources.accountAvailable} onPress={sources.useSimulator} />
       </View>

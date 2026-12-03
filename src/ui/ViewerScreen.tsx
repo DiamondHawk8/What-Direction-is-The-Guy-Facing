@@ -9,10 +9,11 @@ import { HeadingWorkspace } from './HeadingWorkspace.tsx';
 import { formatAge, readingStatus } from './viewerPresentation.ts';
 import { useDesktopLayout } from './useDesktopLayout.ts';
 
-export function ViewerScreen({ view, source, maxHeadingAgeMs }: {
+export function ViewerScreen({ view, source, maxHeadingAgeMs, heading }: {
   view: Snapshot;
   source: SourceDescription;
   maxHeadingAgeMs: number;
+  heading: number | null;
 }) {
   const { palette: { colors } } = useAppearance();
   const desktop = useDesktopLayout();
@@ -24,16 +25,16 @@ export function ViewerScreen({ view, source, maxHeadingAgeMs }: {
 
   return (
     <ScrollView contentContainerStyle={[commonStyles.page, styles.page, desktop && commonStyles.desktopPage]} testID="viewer-page">
-      <HeadingWorkspace heading={view.heading}>
+      <HeadingWorkspace heading={heading}>
         <View style={[styles.reading, desktop && styles.desktopReading]}>
-          <HeadingReading heading={view.heading} />
+          <HeadingReading heading={heading} />
           <View style={styles.statusLabel}>
             {view.state === 'LIVE' && <View style={[styles.dot, { backgroundColor: statusColor }]} />}
             <AppText accessibilityLiveRegion="polite" style={[styles.statusText, { color: statusColor }]}>
               {status.label}
             </AppText>
           </View>
-          {view.heading !== null && view.sample?.source === 'usb_gateway' && (
+          {heading !== null && view.sample?.source === 'usb_gateway' && (
             <AppText style={[styles.statusText, { color: colors.secondary }]}>Approximate magnetic heading</AppText>
           )}
         </View>

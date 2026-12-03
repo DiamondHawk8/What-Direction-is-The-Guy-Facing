@@ -1,6 +1,7 @@
 import type { Telemetry } from './contract.ts';
 import type { Snapshot } from './viewer.ts';
 import type { FeedKind } from '../sources/types.ts';
+import { adjustedHeading } from './headingOffset.ts';
 
 export const DIRECTION_LABELS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const HISTORY_LIMIT = 60;
@@ -38,24 +39,25 @@ export function setActivityCollection(session: ActivitySession, collecting: bool
   return { ...session, collecting, activity: emptyActivity() };
 }
 
-export function observeActivity(session: ActivitySession, view: Pick<Snapshot, 'state' | 'sample'>): ActivitySession {
+export function observeActivity(session: ActivitySession, view: Pick<Snapshot, 'state' | 'sample'>, offset = 0): ActivitySession {
   if (!session.collecting || view.state !== 'LIVE' || !view.sample) return session;
-  const activity = recordActivity(session.activity, view.sample);
+  const activity = recordActivity(session.activity, view.sample, offset);
   return activity === session.activity ? session : { ...session, activity };
 }
 
 // The caller supplies only accepted LIVE samples from ViewerEngine. Re-renders
 // must not count a packet twice. Percentages are sample shares, not time shares.
-export function recordActivity(activity: Activity, sample: Telemetry): Activity {
-  if (sample.status !== 'ok' || sample.heading_deg === null) return activity;
+export function recordActivity(activity: Activity, sample: Telemetry, offset = 0): Activity {
+  const heading = adjustedHeading(sample.heading_deg, offset);
+  if (sample.status !== 'ok' || heading === null) return activity;
   if (sample.session_id === activity.lastSession && sample.seq <= activity.lastSequence) return activity;
   const bins = [...activity.bins];
-  bins[Math.round(sample.heading_deg / 45) % 8]++;
+  bins[Math.round(heading / 45) % 8]++;
   return {
     samples: activity.samples + 1,
     bins,
     recent: [...activity.recent, {
-      heading: sample.heading_deg, measuredAtMs: Date.parse(sample.measured_at), source: sample.source,
+      heading, measuredAtMs: Date.parse(sample.measured_at), source: sample.source,
     }].slice(-HISTORY_LIMIT),
     lastSession: sample.session_id,
     lastSequence: sample.seq,

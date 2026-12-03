@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Snapshot } from '../core/viewer.ts';
 import type { LayoutId, ThemeId } from '../core/preferences.ts';
@@ -6,10 +7,12 @@ import type { MotionProfile } from '../sources/motion.ts';
 import type { SourceDescription } from '../core/source.ts';
 import type { SourceController } from '../useSources.ts';
 import { SourceSettings } from './SourceSettings.tsx';
+import { ConnectionField } from './ConnectionField.tsx';
+import { adjustedHeading, parseHeadingOffset } from '../core/headingOffset.ts';
 import { useAppearance } from './AppearanceProvider.tsx';
 import { AppText, Button, commonStyles, DetailRow, SectionTitle } from './components.tsx';
 import { palettes } from './theme.ts';
-import { readingStatus } from './viewerPresentation.ts';
+import { formatHeading, readingStatus } from './viewerPresentation.ts';
 import { useDesktopLayout } from './useDesktopLayout.ts';
 
 const themeOptions: ThemeId[] = ['ink', 'paper', 'blue'];
@@ -30,13 +33,44 @@ type SettingsProps = {
   sources: SourceController;
   onView: () => void;
   extras?: ReactNode;
+  offset: number;
+  onOffset: (degrees: number) => void;
 };
 
-export function SettingsScreen({ view, source, sources, onView, extras }: SettingsProps) {
+export function SettingsScreen({ view, source, sources, onView, extras, offset, onOffset }: SettingsProps) {
   const { profile, changeProfile: onProfile, pause: onPause, resume: onResume } = sources;
   const { palette, preferences, dispatch } = useAppearance();
   const { colors } = palette;
   const desktop = useDesktopLayout();
+  const [offsetText, setOffsetText] = useState(String(offset));
+  const enteredOffset = parseHeadingOffset(offsetText);
+  const raw = view?.heading ?? null;
+  const corrected = adjustedHeading(raw, offset);
+
+  function applyOffset(value: number) {
+    onOffset(value);
+    setOffsetText(String(value));
+  }
+
+  const adjustment = (
+    <View style={commonStyles.section} testID="heading-adjustment">
+      <SectionTitle>Heading adjustment</SectionTitle>
+      <AppText style={[commonStyles.body, { color: colors.secondary }]}>
+        Point the tracker and phone in the same direction. Enter the phone bearing minus the tracker bearing.
+      </AppText>
+      <DetailRow label="Tracker bearing" value={raw === null ? '—' : formatHeading(raw) + '°'} />
+      <DetailRow label="Adjusted bearing" value={corrected === null ? '—' : formatHeading(corrected) + '°'} />
+      <ConnectionField label="Offset in degrees" value={offsetText} onChange={setOffsetText}
+        placeholder="e.g. −15 or +20" keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
+        onSubmitEditing={() => { if (enteredOffset !== null) applyOffset(enteredOffset); }} />
+      {enteredOffset === null && <AppText style={{ color: colors.secondary }}>Enter a number from −360 to +360.</AppText>}
+      <View style={styles.options}>
+        <Button label="Apply offset" disabled={enteredOffset === null || enteredOffset === offset}
+          onPress={() => { if (enteredOffset !== null) applyOffset(enteredOffset); }} />
+        <Button label="Reset to 0°" secondary disabled={offset === 0 && offsetText === '0'} onPress={() => applyOffset(0)} />
+      </View>
+    </View>
+  );
   const appearance = (
     <>
       <View style={commonStyles.section}>
@@ -118,10 +152,6 @@ export function SettingsScreen({ view, source, sources, onView, extras }: Settin
     <View style={[styles.section, { borderColor: colors.border }]}>
       <SectionTitle>About</SectionTitle>
       <DetailRow label="Version" value="0.1.0" />
-      <AppText style={[styles.note, { color: colors.secondary }]}>
-        The presentation tracker is an STM32L476G Discovery connected over USB to a Windows gateway.
-        Work on the XIAO wearable stopped at external magnetometer detection.
-      </AppText>
       <Button label="Reset appearance" secondary onPress={() => dispatch({ type: 'reset' })} />
     </View>
   );
@@ -133,9 +163,9 @@ export function SettingsScreen({ view, source, sources, onView, extras }: Settin
       {desktop ? (
         <View style={styles.desktopColumns} testID="desktop-settings">
           <View style={styles.desktopSection}>{account}{simulator}</View>
-          <View style={styles.desktopSection}>{appearance}{about}</View>
+          <View style={styles.desktopSection}>{adjustment}{appearance}{about}</View>
         </View>
-      ) : <>{account}{appearance}{simulator}{about}</>}
+      ) : <>{adjustment}{account}{appearance}{simulator}{about}</>}
     </ScrollView>
   );
 }

@@ -3,7 +3,7 @@ import type { Snapshot } from './core/viewer.ts';
 import { beginActivitySession, emptyActivity, observeActivity, setActivityCollection } from './core/activity.ts';
 import type { FeedKind } from './sources/types.ts';
 
-export function useActivity(view: Snapshot | null, scope: number, kind: FeedKind | null) {
+export function useActivity(view: Snapshot | null, scope: number, kind: FeedKind | null, offset: number) {
   const [session, setSession] = useState(() => beginActivitySession(scope, kind));
   const current = session.scope === scope ? session : beginActivitySession(scope, kind);
 
@@ -17,9 +17,9 @@ export function useActivity(view: Snapshot | null, scope: number, kind: FeedKind
           sample.seq === previous.activity.lastSequence) {
         return selected;
       }
-      return view ? observeActivity(selected, view) : selected;
+      return view ? observeActivity(selected, view, offset) : selected;
     });
-  }, [kind, scope, view?.sample, view?.state]);
+  }, [kind, scope, offset, view?.sample, view?.state]);
 
   function toggleCollection() {
     //   simulator always collects

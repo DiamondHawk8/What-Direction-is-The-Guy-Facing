@@ -20,6 +20,9 @@ import { tabs, tabAfterSwipe } from './navigation.ts';
 import { TurnChallenge } from './TurnChallenge.tsx';
 import { useDesktopLayout } from './useDesktopLayout.ts';
 
+import { adjustedHeading } from '../core/headingOffset.ts';
+import { useHeadingOffset } from '../useHeadingOffset.ts';
+
 export type AppShellProps = {
   headerAction?: ReactNode;
   renderActivityDetails?: (details: ReactNode) => ReactNode;
@@ -36,14 +39,16 @@ export function AppShell({
   const desktop = useDesktopLayout();
   const [activeTab, setActiveTab] = useState(0);
   const sources = useSources();
+  const { offset, applyOffset } = useHeadingOffset();
   const { active } = sources;
   const signInScreen = !sources.account && !active;
   const tab = tabs[activeTab];
   const kind = active?.feed.kind ?? null;
   const engineView = useViewer(active?.feed ?? null, active?.deviceId ?? null);
   const view = restrictHeadingAge(engineView, maxHeadingAgeMs);
+  const heading = adjustedHeading(view?.heading ?? null, offset);
   const source = kind ? describeSource(kind, view?.sample?.source) : null;
-  const { activity, collecting, toggleCollection, resetActivity } = useActivity(view, sources.scope, kind);
+  const { activity, collecting, toggleCollection, resetActivity } = useActivity(view, sources.scope, kind, offset);
   const openViewer = () => setActiveTab(0);
   const title = signInScreen ? 'What Direction Is The Guy Facing?'
     : desktop || tab.id === 'viewer' ? active?.name ?? 'The Guy' : tab.label;
@@ -86,7 +91,7 @@ export function AppShell({
           {signInScreen && <SignInScreen sources={sources} />}
           {!signInScreen && tab.id !== 'settings' && !active && <SourceChooser sources={sources} onView={openViewer} />}
           {!signInScreen && tab.id === 'viewer' && view && source && (
-            <ViewerScreen key={sources.scope} view={view} source={source} maxHeadingAgeMs={maxHeadingAgeMs} />
+            <ViewerScreen key={sources.scope} view={view} source={source} maxHeadingAgeMs={maxHeadingAgeMs} heading={heading} />
           )}
           {!signInScreen && tab.id === 'challenge' && view && source && (
             <TurnChallenge key={sources.scope} view={view} simulated={source.simulated} />
@@ -106,6 +111,7 @@ export function AppShell({
           {!signInScreen && tab.id === 'settings' && (
             <SettingsScreen
               view={view} source={source} sources={sources} onView={openViewer} extras={settingsExtras}
+              offset={offset} onOffset={applyOffset}
             />
           )}
         </View>

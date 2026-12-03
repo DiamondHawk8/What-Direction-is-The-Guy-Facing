@@ -6,6 +6,9 @@ import { AppShell } from '../../ui/AppShell.tsx';
 import { AppearanceOverride, useAppearance } from '../../ui/AppearanceProvider.tsx';
 import { AppText, Button, commonStyles } from '../../ui/components.tsx';
 import { goldPalette } from './goldPalette.ts';
+import { GoldFoil } from './GoldFoil.tsx';
+import { figureForSkin } from './SkinShop.tsx';
+import { FreshnessControl } from './FreshnessControl.tsx';
 import { initialStorefrontState, storefrontReducer } from './state.ts';
 import { OffersButton, OffersOverlay } from './OffersMenu.tsx';
 import type { OffersView } from './OffersMenu.tsx';
@@ -15,6 +18,7 @@ function StorefrontShell() {
   const [storefront, dispatch] = useReducer(storefrontReducer, initialStorefrontState);
   const [offersView, setOffersView] = useState<OffersView>(null);
   const palette = storefront.previews.gold ? goldPalette : appearance.palette;
+  const plus = storefront.previews.plus;
 
   function changeAppearance(action: PreferenceAction) {
     appearance.dispatch(action);
@@ -32,12 +36,22 @@ function StorefrontShell() {
       palette={palette}
       formatText={text => storefront.previews.lowercase ? text.toLowerCase() : text}
       dispatch={changeAppearance}
+      Figure={figureForSkin(storefront.skin)}
     >
       <AppShell
+        backgroundArt={storefront.previews.gold ? <GoldFoil /> : undefined}
+        maxHeadingAgeMs={plus ? storefront.maxHeadingAgeMs : undefined}
+        settingsExtras={
+          <View style={commonStyles.section}>
+            <Button label="Cosmetic shop" secondary onPress={() => setOffersView('skins')} />
+            {plus && <FreshnessControl limit={storefront.maxHeadingAgeMs}
+              onLimit={limit => dispatch({ type: 'set-heading-age', limit })} />}
+          </View>
+        }
         headerAction={
           <OffersButton unread={storefront.offerUnread} onPress={() => openOffers('menu')} />
         }
-        renderActivityDetails={details => storefront.previews.plus ? (
+        renderActivityDetails={details => plus ? (
           <View style={commonStyles.section}>
             <AppText style={{ color: palette.colors.accent, fontSize: 11 }}>PLUS PREVIEW</AppText>
             {details}
@@ -57,9 +71,11 @@ function StorefrontShell() {
         state={storefront}
         onClose={() => setOffersView(null)}
         onBrowse={() => openOffers('extras')}
+        onShop={() => openOffers('skins')}
         onBack={() => openOffers('menu')}
         onDismissOffer={() => dispatch({ type: 'dismiss-offer' })}
         onToggle={product => dispatch({ type: 'toggle', product })}
+        onEquip={skin => dispatch({ type: 'equip-skin', skin })}
         onShowOffer={() => {
           dispatch({ type: 'show-offer' });
           setOffersView(null);

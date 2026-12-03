@@ -8,7 +8,11 @@ import { HeadingReading } from './HeadingReading.tsx';
 import { HeadingVisual } from './HeadingVisual.tsx';
 import { formatAge, readingStatus } from './viewerPresentation.ts';
 
-export function ViewerScreen({ view, source }: { view: Snapshot; source: SourceDescription }) {
+export function ViewerScreen({ view, source, maxHeadingAgeMs }: {
+  view: Snapshot;
+  source: SourceDescription;
+  maxHeadingAgeMs: number;
+}) {
   const { palette: { colors } } = useAppearance();
   const [showDetails, setShowDetails] = useState(false);
   const status = readingStatus(view.state, source);
@@ -46,6 +50,7 @@ export function ViewerScreen({ view, source }: { view: Snapshot; source: SourceD
           <DetailRow label="Device ID" value={view.deviceId} />
           <DetailRow label="Source" value={source.label} />
           <DetailRow label="Transport" value={view.connection} />
+          <DetailRow label="Freshness limit" value={`${maxHeadingAgeMs / 1_000} s`} />
           <DetailRow label="Last usable update" value={formatAge(view.ageMs)} />
           {view.lastUsableAt && <DetailRow label="Measured at (UTC)" value={view.lastUsableAt} />}
           {view.gateway?.timestamp && <DetailRow label="Tracker status at (UTC)" value={view.gateway.timestamp} />}

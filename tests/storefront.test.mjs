@@ -32,3 +32,14 @@ test('product previews toggle independently and reset without changing notificat
   assert.deepEqual(state.previews, initialStorefrontState.previews);
   assert.equal(state.offerUnread, true);
 });
+
+test('skin and freshness previews can be picked independently and reset with appearance', () => {
+  let state = storefrontReducer(initialStorefrontState, { type: 'equip-skin', skin: 'retro' });
+  state = storefrontReducer(state, { type: 'set-heading-age', limit: 500 });
+  assert.equal(state.skin, 'retro');
+  assert.equal(state.maxHeadingAgeMs, 500);
+  assert.equal(storefrontReducer(state, { type: 'set-heading-age', limit: 3_001 }), state);
+  state = storefrontReducer(state, { type: 'reset-appearance' });
+  assert.equal(state.skin, 'classic');
+  assert.equal(state.maxHeadingAgeMs, 3_000);
+});

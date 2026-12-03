@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useReducer } from 'react';
-import type { Dispatch, PropsWithChildren } from 'react';
+import type { ComponentType, Dispatch, PropsWithChildren } from 'react';
 import { initialPreferences, preferencesReducer } from '../core/preferences.ts';
 import type { PreferenceAction, Preferences } from '../core/preferences.ts';
 import { palettes } from './theme.ts';
@@ -10,6 +10,7 @@ type Appearance = {
   dispatch: Dispatch<PreferenceAction>;
   palette: Palette;
   formatText: (text: string) => string;
+  Figure?: ComponentType<{ heading: number | null }>;
 };
 
 const AppearanceContext = createContext<Appearance | null>(null);
@@ -27,7 +28,7 @@ export function AppearanceProvider({ children }: PropsWithChildren) {
 
 // A themed subtree can override presentation so that it can be rendered in a different theme 
 export function AppearanceOverride({ children, ...overrides }: PropsWithChildren<
-  Partial<Pick<Appearance, 'palette' | 'formatText' | 'dispatch'>>
+  Partial<Pick<Appearance, 'palette' | 'formatText' | 'dispatch' | 'Figure'>>
 >) {
   const appearance = useAppearance();
   return (

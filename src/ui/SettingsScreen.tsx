@@ -1,4 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import type { ReactNode } from 'react';
 import type { Snapshot } from '../core/viewer.ts';
 import type { LayoutId, ThemeId } from '../core/preferences.ts';
 import type { MotionProfile } from '../sources/motion.ts';
@@ -27,9 +28,10 @@ type SettingsProps = {
   source: SourceDescription | null;
   sources: SourceController;
   onView: () => void;
+  extras?: ReactNode;
 };
 
-export function SettingsScreen({ view, source, sources, onView }: SettingsProps) {
+export function SettingsScreen({ view, source, sources, onView, extras }: SettingsProps) {
   const { profile, changeProfile: onProfile, pause: onPause, resume: onResume } = sources;
   const { palette, preferences, dispatch } = useAppearance();
   const { colors } = palette;
@@ -79,6 +81,8 @@ export function SettingsScreen({ view, source, sources, onView }: SettingsProps)
         </View>
       </View>
 
+      {extras}
+
       {sources.active?.feed.kind === 'simulation' && view && source && <View style={[styles.section, { borderColor: colors.border }]}>
         <SectionTitle>Simulator movement</SectionTitle>
         <View style={styles.options}>
@@ -102,7 +106,7 @@ export function SettingsScreen({ view, source, sources, onView }: SettingsProps)
           <Button label="Resume samples" onPress={onResume} secondary disabled={view.connection !== 'connected'} />
         </View>
         <AppText accessibilityLiveRegion="polite" style={[styles.note, { color: colors.secondary }]}>{readingStatus(view.state, source).label}</AppText>
-        <AppText style={[styles.note, { color: colors.secondary }]}>Pausing samples expires the heading after three seconds. The connection stays active.</AppText>
+        <AppText style={[styles.note, { color: colors.secondary }]}>Pausing samples lets the heading expire while the simulator is connected.</AppText>
       </View>}
 
       <View style={[styles.section, { borderColor: colors.border }]}>

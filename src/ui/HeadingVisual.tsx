@@ -4,7 +4,7 @@ import { Compass } from './Compass.tsx';
 import { GuyHologram } from './hologram/GuyHologram.tsx';
 
 export function HeadingVisual({ heading, compact = false }: { heading: number | null; compact?: boolean }) {
-  const { preferences } = useAppearance();
+  const { preferences, Figure = GuyHologram } = useAppearance();
   const { height } = useWindowDimensions();
   const figureHeight = compact ? Math.max(150, Math.min(210, height * 0.25))
     : Math.max(190, Math.min(360, height * 0.40));
@@ -14,7 +14,7 @@ export function HeadingVisual({ heading, compact = false }: { heading: number | 
       aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {preferences.layout !== 'compass' && (
         <View style={preferences.layout === 'split' ? styles.splitFigure : styles.fullFigure} testID="guy-hologram">
-          <GuyHologram heading={heading} />
+          <Figure heading={heading} />
         </View>
       )}
       {preferences.layout !== 'figure' && (

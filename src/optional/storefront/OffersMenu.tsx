@@ -5,10 +5,11 @@ import Svg, { Circle } from 'react-native-svg';
 import { useAppearance } from '../../ui/AppearanceProvider.tsx';
 import { AppText, Button, commonStyles } from '../../ui/components.tsx';
 import type { ProductId } from './catalog.ts';
-import type { StorefrontState } from './state.ts';
+import type { SkinId, StorefrontState } from './state.ts';
 import { ExtrasScreen } from './ExtrasScreen.tsx';
+import { SkinShop } from './SkinShop.tsx';
 
-export type OffersView = 'menu' | 'extras' | null;
+export type OffersView = 'menu' | 'extras' | 'skins' | null;
 
 export function OffersButton({ unread, onPress }: { unread: boolean; onPress: () => void }) {
   const { palette } = useAppearance();
@@ -41,19 +42,22 @@ type OffersOverlayProps = {
   state: StorefrontState;
   onClose: () => void;
   onBrowse: () => void;
+  onShop: () => void;
   onBack: () => void;
   onDismissOffer: () => void;
   onToggle: (product: ProductId) => void;
+  onEquip: (skin: SkinId) => void;
   onShowOffer: () => void;
 };
 
 export function OffersOverlay({
-  view, state, onClose, onBrowse, onBack, onDismissOffer, onToggle, onShowOffer,
+  view, state, onClose, onBrowse, onShop, onBack, onDismissOffer, onToggle, onEquip, onShowOffer,
 }: OffersOverlayProps) {
   const { palette } = useAppearance();
   const { colors } = palette;
   const { height } = useWindowDimensions();
   const menu = view === 'menu';
+  const shop = view === 'skins';
 
   useEffect(() => {
     if (Platform.OS !== 'web' || view === null) return;
@@ -80,7 +84,7 @@ export function OffersOverlay({
             style={[styles.modalColumn, { justifyContent: menu ? 'flex-start' : 'flex-end' }]}
           >
             <View
-              testID={menu ? 'offers-menu' : 'extras-sheet'}
+              testID={menu ? 'offers-menu' : shop ? 'cosmetic-shop-dialog' : 'extras-sheet'}
               accessibilityViewIsModal
               style={[
                 styles.panel,
@@ -94,7 +98,9 @@ export function OffersOverlay({
                     <AppText style={[styles.backText, { color: colors.secondary }]}>‹</AppText>
                   </Pressable>
                 )}
-                <AppText accessibilityRole="header" style={styles.panelTitle}>{menu ? 'Offers & extras' : 'Extras'}</AppText>
+                <AppText accessibilityRole="header" style={styles.panelTitle}>
+                  {menu ? 'Offers & extras' : shop ? 'Cosmetic shop' : 'Extras'}
+                </AppText>
                 <Pressable accessibilityRole="button" accessibilityLabel="Close offers" onPress={onClose} style={styles.close}>
                   <AppText style={[styles.closeText, { color: colors.secondary }]}>×</AppText>
                 </Pressable>
@@ -114,7 +120,10 @@ export function OffersOverlay({
                     <AppText style={[commonStyles.body, { color: colors.secondary }]}>No new offers.</AppText>
                   )}
                   <Button label="Browse extras" onPress={onBrowse} />
+                  <Button label="Cosmetic shop" secondary onPress={onShop} />
                 </ScrollView>
+              ) : shop ? (
+                <SkinShop equipped={state.skin} onEquip={onEquip} />
               ) : (
                 <ExtrasScreen previews={state.previews} onToggle={onToggle} onShowOffer={onShowOffer} />
               )}

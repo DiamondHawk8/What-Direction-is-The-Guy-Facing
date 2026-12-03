@@ -4,7 +4,7 @@ import { AppText } from './components.tsx';
 import { useAppearance } from './AppearanceProvider.tsx';
 
 export function ConnectionField({
-  label, value, onChange, placeholder, secret = false, maximum = 2048, autoComplete, editable, onSubmitEditing,
+  label, value, onChange, placeholder, secret = false, maximum = 2048, autoComplete, keyboardType, editable, onSubmitEditing,
 }: {
   label: string;
   value: string;
@@ -13,6 +13,7 @@ export function ConnectionField({
   secret?: boolean;
   maximum?: number;
   autoComplete?: TextInputProps['autoComplete'];
+  keyboardType?: TextInputProps['keyboardType'];
   editable?: boolean;
   onSubmitEditing?: () => void;
 }) {
@@ -29,6 +30,7 @@ export function ConnectionField({
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete={autoComplete}
+        keyboardType={keyboardType}
         editable={editable}
         onSubmitEditing={onSubmitEditing}
         secureTextEntry={secret}

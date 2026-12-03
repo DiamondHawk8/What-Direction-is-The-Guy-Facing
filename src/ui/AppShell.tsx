@@ -5,6 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useSources } from '../useSources.ts';
 import { activitySourceLabel, describeSource } from '../core/source.ts';
+import { STALE_MS } from '../core/contract.ts';
+import { restrictHeadingAge } from '../core/headingAge.ts';
 import { useViewer } from '../useViewer.ts';
 import { useActivity } from '../useActivity.ts';
 import { useAppearance } from './AppearanceProvider.tsx';
@@ -20,9 +22,14 @@ import { TurnChallenge } from './TurnChallenge.tsx';
 export type AppShellProps = {
   headerAction?: ReactNode;
   renderActivityDetails?: (details: ReactNode) => ReactNode;
+  backgroundArt?: ReactNode;
+  settingsExtras?: ReactNode;
+  maxHeadingAgeMs?: number;
 };
 
-export function AppShell({ headerAction, renderActivityDetails }: AppShellProps) {
+export function AppShell({
+  headerAction, renderActivityDetails, backgroundArt, settingsExtras, maxHeadingAgeMs = STALE_MS,
+}: AppShellProps) {
   const { palette } = useAppearance();
   const { colors } = palette;
   const [activeTab, setActiveTab] = useState(0);
@@ -31,7 +38,8 @@ export function AppShell({ headerAction, renderActivityDetails }: AppShellProps)
   const signInScreen = !sources.account && !active;
   const tab = tabs[activeTab];
   const kind = active?.feed.kind ?? null;
-  const view = useViewer(active?.feed ?? null, active?.deviceId ?? null);
+  const engineView = useViewer(active?.feed ?? null, active?.deviceId ?? null);
+  const view = restrictHeadingAge(engineView, maxHeadingAgeMs);
   const source = kind ? describeSource(kind, view?.sample?.source) : null;
   const { activity, collecting, toggleCollection, resetActivity } = useActivity(view, sources.scope, kind);
   const openViewer = () => setActiveTab(0);
@@ -52,8 +60,9 @@ export function AppShell({ headerAction, renderActivityDetails }: AppShellProps)
 
   return (
     <View style={[styles.backdrop, { backgroundColor: colors.background }]}>
+      {backgroundArt}
       <StatusBar style={palette.dark ? 'light' : 'dark'} />
-      <SafeAreaView style={[styles.shell, { backgroundColor: colors.background }]}>
+      <SafeAreaView style={[styles.shell, { backgroundColor: backgroundArt ? 'transparent' : colors.background }]}>
         <View style={styles.header}>
           <AppText accessibilityRole="header" style={styles.title}>
             {signInScreen ? 'What Direction Is The Guy Facing?' : tab.id === 'viewer' ? active?.name ?? 'The Guy' : tab.label}
@@ -70,7 +79,7 @@ export function AppShell({ headerAction, renderActivityDetails }: AppShellProps)
           {signInScreen && <SignInScreen sources={sources} />}
           {!signInScreen && tab.id !== 'settings' && !active && <SourceChooser sources={sources} onView={openViewer} />}
           {!signInScreen && tab.id === 'viewer' && view && source && (
-            <ViewerScreen key={sources.scope} view={view} source={source} />
+            <ViewerScreen key={sources.scope} view={view} source={source} maxHeadingAgeMs={maxHeadingAgeMs} />
           )}
           {!signInScreen && tab.id === 'challenge' && view && source && (
             <TurnChallenge key={sources.scope} view={view} simulated={source.simulated} />
@@ -89,7 +98,7 @@ export function AppShell({ headerAction, renderActivityDetails }: AppShellProps)
           )}
           {!signInScreen && tab.id === 'settings' && (
             <SettingsScreen
-              view={view} source={source} sources={sources} onView={openViewer}
+              view={view} source={source} sources={sources} onView={openViewer} extras={settingsExtras}
             />
           )}
         </View>

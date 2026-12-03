@@ -1,9 +1,9 @@
 import Svg, { Circle, Path } from 'react-native-svg';
 
-export type IconName = 'viewer' | 'challenge' | 'activity' | 'settings';
+export type IconName = 'viewer' | 'shop' | 'activity' | 'settings';
 const paths: Record<IconName, string> = {
   viewer: 'M12 3 21 21 12 16 3 21 12 3Z',
-  challenge: 'M20 11a8 8 0 1 0-2.3 6 M20 6v5h-5',
+  shop: 'M4 8h16l1 13H3L4 8ZM8 9V6a4 4 0 0 1 8 0v3',
   activity: 'M4 19V13 M12 19V5 M20 19V9',
   settings: 'M4 6H20 M4 12H20 M4 18H20',
 };

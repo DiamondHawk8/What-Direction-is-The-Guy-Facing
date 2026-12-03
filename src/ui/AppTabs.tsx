@@ -4,7 +4,8 @@ import { AppText } from './components.tsx';
 import { Icon } from './Icon.tsx';
 import { tabs } from './navigation.ts';
 
-export function AppTabs({ activeTab, onSelect, desktop }: {
+export function AppTabs({ pages, activeTab, onSelect, desktop }: {
+  pages: typeof tabs;
   activeTab: number;
   onSelect: (index: number) => void;
   desktop: boolean;
@@ -14,7 +15,7 @@ export function AppTabs({ activeTab, onSelect, desktop }: {
   return (
     <View accessibilityRole="tablist" accessibilityLabel="App pages" testID={desktop ? 'desktop-tabs' : 'mobile-tabs'}
       style={desktop ? styles.desktopBar : [styles.mobileBar, { borderTopColor: colors.border }]}>
-      {tabs.map((tab, index) => {
+      {pages.map((tab, index) => {
         const selected = index === activeTab;
         const color = selected ? colors.accent : colors.secondary;
         return (

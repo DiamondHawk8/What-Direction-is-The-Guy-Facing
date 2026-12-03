@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { tabs, tabAfterSwipe } from '../src/ui/navigation.ts';
 
 test('the bottom bar contains only the main app pages', () => {
-  assert.deepEqual(tabs.map(tab => tab.id), ['viewer', 'challenge', 'activity', 'settings']);
+  assert.deepEqual(tabs.map(tab => tab.id), ['viewer', 'activity', 'shop', 'settings']);
 });
 
 test('horizontal swipes switch pages and stop at each end', () => {

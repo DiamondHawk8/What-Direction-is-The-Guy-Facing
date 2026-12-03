@@ -1,6 +1,6 @@
 import { memo, useId } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
-import Svg, { ClipPath, Defs, Ellipse, G, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { StyleSheet, View } from 'react-native';
+import Svg, { ClipPath, Defs, Ellipse, FeColorMatrix, Filter, G, Image as SvgImage, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import guyModel from '../../../assets/guy-model.json';
 import { GuyHologram } from '../../ui/hologram/GuyHologram.tsx';
 import { hologramSize, projectHologram } from '../../ui/hologram/projection.ts';
@@ -44,16 +44,32 @@ export const RetroGuy = memo(function RetroGuy({ heading }: { heading: number | 
   );
 });
 
-export function StandeeGuy({ heading }: { heading: number | null }) {
+// These prints recolor luminance, preserving the cutout's alpha and solid black redaction.
+const prints = {
+  ivory: '1 .9 .4 0 0  .95 .86 .38 0 0  .83 .75 .33 0 0  0 0 0 1 0',
+  cerulean: '.06 .05 .03 0 0  .36 .55 .28 0 0  .96 1 .9 0 0  0 0 0 1 0',
+  garnet: '1 .65 .4 0 0  .08 .03 .03 0 0  .19 .12 .09 0 0  0 0 0 1 0',
+  malachite: '.06 .08 .03 0 0  .68 .93 .44 0 0  .30 .42 .24 0 0  0 0 0 1 0',
+  orchid: '.85 .72 .44 0 0  .16 .12 .1 0 0  1 .8 .7 0 0  0 0 0 1 0',
+};
+
+export function StandeeGuy({ heading, print }: { heading: number | null; print?: keyof typeof prints }) {
+  const filterId = 'print-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
   if (heading === null) return <GuyHologram heading={null} />;
 
   // South faces the camera, like the default Guy. The same flat image shows on the reverse.
   const rotation = `${180 - heading}deg`;
   return (
     <View style={styles.standeeStage} testID="photo-standee">
-      <Image source={standeeImage} resizeMode="contain" accessible={false} style={[
-        styles.standee, { transform: [{ perspective: 700 }, { rotateY: rotation }] },
-      ]} />
+      <View style={[styles.standee, { transform: [{ perspective: 700 }, { rotateY: rotation }] }]}>
+        <Svg width="100%" height="100%" viewBox="0 0 200 300">
+          {print && <Defs><Filter id={filterId}>
+            <FeColorMatrix type="matrix" values={prints[print]} />
+          </Filter></Defs>}
+          <SvgImage href={standeeImage} width={200} height={300} preserveAspectRatio="xMidYMid meet"
+            filter={print ? `url(#${filterId})` : undefined} />
+        </Svg>
+      </View>
     </View>
   );
 }

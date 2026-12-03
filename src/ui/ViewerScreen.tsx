@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { Snapshot } from '../core/viewer.ts';
 import type { SourceDescription } from '../core/source.ts';
@@ -9,7 +10,8 @@ import { HeadingWorkspace } from './HeadingWorkspace.tsx';
 import { formatAge, readingStatus } from './viewerPresentation.ts';
 import { useDesktopLayout } from './useDesktopLayout.ts';
 
-export function ViewerScreen({ view, source, maxHeadingAgeMs, heading }: {
+export function ViewerScreen({ view, source, maxHeadingAgeMs, heading, children }: {
+  children?: ReactNode;
   view: Snapshot;
   source: SourceDescription;
   maxHeadingAgeMs: number;
@@ -29,7 +31,7 @@ export function ViewerScreen({ view, source, maxHeadingAgeMs, heading }: {
         <View style={[styles.reading, desktop && styles.desktopReading]}>
           <HeadingReading heading={heading} />
           <View style={styles.statusLabel}>
-            {view.state === 'LIVE' && <View style={[styles.dot, { backgroundColor: statusColor }]} />}
+            {heading !== null && <View style={[styles.dot, { backgroundColor: statusColor }]} />}
             <AppText accessibilityLiveRegion="polite" style={[styles.statusText, { color: statusColor }]}>
               {status.label}
             </AppText>
@@ -39,6 +41,7 @@ export function ViewerScreen({ view, source, maxHeadingAgeMs, heading }: {
           )}
         </View>
 
+        {children}
         <View>
           <Pressable
             accessibilityRole="button"

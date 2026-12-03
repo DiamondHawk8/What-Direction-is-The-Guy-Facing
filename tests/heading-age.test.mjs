@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { beginActivitySession, observeActivity } from '../src/core/activity.ts';
 import { parseHeadingAge, restrictHeadingAge } from '../src/core/headingAge.ts';
-import { startTurn } from '../src/core/turnChallenge.ts';
 
 test('custom freshness accepts decimals within the existing limit', () => {
   assert.equal(parseHeadingAge('.5'), 500);
@@ -13,7 +12,7 @@ test('custom freshness accepts decimals within the existing limit', () => {
   }
 });
 
-test('an expired preview heading is unavailable to the viewer, activity and challenge', () => {
+test('an expired preview heading is unavailable to the viewer and activity', () => {
   const live = {
     state: 'LIVE', heading: 120, ageMs: 499, connectionGeneration: 1,
     sample: { heading_deg: 120, status: 'ok', session_id: 'first', seq: 0,
@@ -23,7 +22,6 @@ test('an expired preview heading is unavailable to the viewer, activity and chal
   const expired = restrictHeadingAge({ ...live, ageMs: 500 }, 500);
   assert.equal(expired.state, 'STALE');
   assert.equal(expired.heading, null);
-  assert.equal(startTurn(expired), null);
   const statistics = beginActivitySession(1, 'simulation');
   assert.equal(observeActivity(statistics, expired), statistics);
   assert.equal(restrictHeadingAge(expired, 3_000), expired);

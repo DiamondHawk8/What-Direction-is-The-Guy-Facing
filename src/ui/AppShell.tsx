@@ -16,23 +16,24 @@ import { ViewerScreen } from './ViewerScreen.tsx';
 import { ActivityScreen } from './ActivityScreen.tsx';
 import { SettingsScreen } from './SettingsScreen.tsx';
 import { SignInScreen, SourceChooser } from './SourceChooser.tsx';
-import { tabs, tabAfterSwipe } from './navigation.ts';
-import { TurnChallenge } from './TurnChallenge.tsx';
+import { baseTabs, tabs, tabAfterSwipe } from './navigation.ts';
+import type { Snapshot } from '../core/viewer.ts';
+import type { SourceDescription } from '../core/source.ts';
 import { useDesktopLayout } from './useDesktopLayout.ts';
-
 import { adjustedHeading } from '../core/headingOffset.ts';
 import { useHeadingOffset } from '../useHeadingOffset.ts';
 
 export type AppShellProps = {
-  headerAction?: ReactNode;
-  renderActivityDetails?: (details: ReactNode) => ReactNode;
+  shop?: ReactNode;
+  renderViewerExtras?: (view: Snapshot, source: SourceDescription, heading: number | null) => ReactNode;
+  renderActivityDetails?: (details: ReactNode, openShop: () => void) => ReactNode;
   backgroundArt?: ReactNode;
   settingsExtras?: ReactNode;
   maxHeadingAgeMs?: number;
 };
 
 export function AppShell({
-  headerAction, renderActivityDetails, backgroundArt, settingsExtras, maxHeadingAgeMs = STALE_MS,
+  shop, renderViewerExtras, renderActivityDetails, backgroundArt, settingsExtras, maxHeadingAgeMs = STALE_MS,
 }: AppShellProps) {
   const { palette } = useAppearance();
   const { colors } = palette;
@@ -42,7 +43,8 @@ export function AppShell({
   const { offset, applyOffset } = useHeadingOffset();
   const { active } = sources;
   const signInScreen = !sources.account && !active;
-  const tab = tabs[activeTab];
+  const pages = shop ? tabs : baseTabs;
+  const tab = pages[activeTab];
   const kind = active?.feed.kind ?? null;
   const engineView = useViewer(active?.feed ?? null, active?.deviceId ?? null);
   const view = restrictHeadingAge(engineView, maxHeadingAgeMs);
@@ -50,6 +52,10 @@ export function AppShell({
   const source = kind ? describeSource(kind, view?.sample?.source) : null;
   const { activity, collecting, toggleCollection, resetActivity } = useActivity(view, sources.scope, kind, offset);
   const openViewer = () => setActiveTab(0);
+  const openShop = () => {
+    const index = pages.findIndex(page => page.id === 'shop');
+    if (index >= 0) setActiveTab(index);
+  };
   const title = signInScreen ? 'What Direction Is The Guy Facing?'
     : desktop || tab.id === 'viewer' ? active?.name ?? 'The Guy' : tab.label;
 
@@ -63,9 +69,9 @@ export function AppShell({
     onPanResponderRelease: (_, gesture) => {
       // React Native reuses gesture state after this callback. Capture values before React runs the state updater.
       const { dx, dy } = gesture;
-      setActiveTab(current => tabAfterSwipe(current, dx, dy));
+      setActiveTab(current => tabAfterSwipe(current, dx, dy, pages.length));
     },
-  }), []);
+  }), [pages]);
 
   return (
     <View style={[styles.backdrop, { backgroundColor: colors.background }]}>
@@ -78,23 +84,22 @@ export function AppShell({
           <AppText accessibilityRole="header" numberOfLines={desktop && !signInScreen ? 1 : undefined} style={styles.title}>
             {title}
           </AppText>
-          {desktop && !signInScreen && <AppTabs activeTab={activeTab} onSelect={setActiveTab} desktop />}
+          {desktop && !signInScreen && <AppTabs pages={pages} activeTab={activeTab} onSelect={setActiveTab} desktop />}
           <View style={styles.headerActions}>
             {source?.simulated && <View style={[styles.demo, { borderColor: colors.border }]}>
               <AppText style={[styles.demoText, { color: colors.secondary }]}>Simulated</AppText>
             </View>}
-            {!signInScreen && headerAction}
           </View>
         </View>
 
         <View style={styles.content} {...(!signInScreen && !desktop && swipe.panHandlers)} testID="page-content">
           {signInScreen && <SignInScreen sources={sources} />}
-          {!signInScreen && tab.id !== 'settings' && !active && <SourceChooser sources={sources} onView={openViewer} />}
+          {!signInScreen && (tab.id === 'viewer' || tab.id === 'activity') && !active && <SourceChooser sources={sources} onView={openViewer} />}
           {!signInScreen && tab.id === 'viewer' && view && source && (
-            <ViewerScreen key={sources.scope} view={view} source={source} maxHeadingAgeMs={maxHeadingAgeMs} heading={heading} />
-          )}
-          {!signInScreen && tab.id === 'challenge' && view && source && (
-            <TurnChallenge key={sources.scope} view={view} simulated={source.simulated} />
+            <ViewerScreen key={sources.scope} view={view} source={source} maxHeadingAgeMs={maxHeadingAgeMs}
+              heading={heading}>
+              {renderViewerExtras?.(view, source, heading)}
+            </ViewerScreen>
           )}
           {!signInScreen && tab.id === 'activity' && active && kind && (
             <ActivityScreen
@@ -105,7 +110,7 @@ export function AppShell({
               onToggleCollection={kind === 'mqtt' ? toggleCollection : undefined}
               onReset={resetActivity}
               onBackToLive={openViewer}
-              renderDetails={renderActivityDetails}
+              renderDetails={renderActivityDetails && (details => renderActivityDetails(details, openShop))}
             />
           )}
           {!signInScreen && tab.id === 'settings' && (
@@ -114,9 +119,10 @@ export function AppShell({
               offset={offset} onOffset={applyOffset}
             />
           )}
+          {!signInScreen && tab.id === 'shop' && shop}
         </View>
 
-        {!desktop && !signInScreen && <AppTabs activeTab={activeTab} onSelect={setActiveTab} desktop={false} />}
+        {!desktop && !signInScreen && <AppTabs pages={pages} activeTab={activeTab} onSelect={setActiveTab} desktop={false} />}
       </SafeAreaView>
     </View>
   );

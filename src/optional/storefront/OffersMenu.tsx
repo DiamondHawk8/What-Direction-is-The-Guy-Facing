@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { useAppearance } from '../../ui/AppearanceProvider.tsx';
 import { AppText, Button, commonStyles } from '../../ui/components.tsx';
+import { useDesktopLayout } from '../../ui/useDesktopLayout.ts';
 import type { ProductId } from './catalog.ts';
 import type { SkinId, StorefrontState } from './state.ts';
 import { ExtrasScreen } from './ExtrasScreen.tsx';
@@ -56,6 +57,7 @@ export function OffersOverlay({
   const { palette } = useAppearance();
   const { colors } = palette;
   const { height } = useWindowDimensions();
+  const desktop = useDesktopLayout();
   const menu = view === 'menu';
   const shop = view === 'skins';
 
@@ -81,7 +83,10 @@ export function OffersOverlay({
         <SafeAreaView style={styles.safeArea} pointerEvents="box-none">
           <View
             pointerEvents="box-none"
-            style={[styles.modalColumn, { justifyContent: menu ? 'flex-start' : 'flex-end' }]}
+            style={[
+              styles.modalColumn, desktop && styles.desktopColumn,
+              { justifyContent: menu ? 'flex-start' : desktop ? 'center' : 'flex-end' },
+            ]}
           >
             <View
               testID={menu ? 'offers-menu' : shop ? 'cosmetic-shop-dialog' : 'extras-sheet'}
@@ -90,6 +95,7 @@ export function OffersOverlay({
                 styles.panel,
                 { backgroundColor: colors.surface, borderColor: colors.border },
                 menu ? [styles.menu, { marginTop: height < 500 ? 8 : 64 }] : styles.sheet,
+                desktop && !menu && styles.desktopSheet,
               ]}
             >
               <View style={[styles.panelHeader, { borderBottomColor: colors.border }]}>
@@ -157,8 +163,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 12,
   },
   panel: { borderWidth: 1, borderRadius: 18, overflow: 'hidden', maxHeight: '90%' },
+  desktopColumn: { maxWidth: 1240, paddingHorizontal: 36 },
   menu: { width: 320, maxWidth: '100%', alignSelf: 'flex-end' },
   sheet: { width: '100%', height: '90%' },
+  desktopSheet: { alignSelf: 'center', maxWidth: 960, height: 560 },
   panelHeader: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingLeft: 18, paddingRight: 6, minHeight: 58,

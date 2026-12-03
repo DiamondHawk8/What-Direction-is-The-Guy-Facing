@@ -10,6 +10,7 @@ import { useAppearance } from './AppearanceProvider.tsx';
 import { AppText, Button, commonStyles, DetailRow, SectionTitle } from './components.tsx';
 import { palettes } from './theme.ts';
 import { readingStatus } from './viewerPresentation.ts';
+import { useDesktopLayout } from './useDesktopLayout.ts';
 
 const themeOptions: ThemeId[] = ['ink', 'paper', 'blue'];
 const layoutOptions: { id: LayoutId; label: string }[] = [
@@ -35,9 +36,9 @@ export function SettingsScreen({ view, source, sources, onView, extras }: Settin
   const { profile, changeProfile: onProfile, pause: onPause, resume: onResume } = sources;
   const { palette, preferences, dispatch } = useAppearance();
   const { colors } = palette;
-  return (
-    <ScrollView contentContainerStyle={commonStyles.page} keyboardShouldPersistTaps="handled" testID="settings-page">
-      <SourceSettings sources={sources} onView={onView} />
+  const desktop = useDesktopLayout();
+  const appearance = (
+    <>
       <View style={commonStyles.section}>
         <SectionTitle>Appearance</SectionTitle>
         <View style={styles.options}>
@@ -82,48 +83,67 @@ export function SettingsScreen({ view, source, sources, onView, extras }: Settin
       </View>
 
       {extras}
+    </>
+  );
 
-      {sources.active?.feed.kind === 'simulation' && view && source && <View style={[styles.section, { borderColor: colors.border }]}>
-        <SectionTitle>Simulator movement</SectionTitle>
-        <View style={styles.options}>
-          {motionOptions.map(option => (
-            <Button
-              key={option.id}
-              label={option.label}
-              testID={'motion-' + option.id}
-              secondary={profile !== option.id}
-              selected={profile === option.id}
-              onPress={() => onProfile(option.id)}
-            />
-          ))}
-        </View>
-        <AppText style={[styles.note, { color: colors.secondary }]}>
-          {profile === 'everyday' ? 'Holds, quick turns, and small corrections.'
-            : profile === 'restless' ? 'More frequent and sharper turns.' : 'A steady bearing with slight sensor noise.'}
-        </AppText>
-        <View style={styles.options}>
-          <Button label="Pause samples" onPress={onPause} secondary disabled={view.connection !== 'connected'} />
-          <Button label="Resume samples" onPress={onResume} secondary disabled={view.connection !== 'connected'} />
-        </View>
-        <AppText accessibilityLiveRegion="polite" style={[styles.note, { color: colors.secondary }]}>{readingStatus(view.state, source).label}</AppText>
-        <AppText style={[styles.note, { color: colors.secondary }]}>Pausing samples lets the heading expire while the simulator is connected.</AppText>
-      </View>}
-
-      <View style={[styles.section, { borderColor: colors.border }]}>
-        <SectionTitle>About</SectionTitle>
-        <DetailRow label="Version" value="0.1.0" />
-        <AppText style={[styles.note, { color: colors.secondary }]}>
-          The presentation tracker is an STM32L476G Discovery connected over USB to a Windows gateway.
-          Work on the XIAO wearable stopped at external magnetometer detection.
-        </AppText>
-        <Button label="Reset appearance" secondary onPress={() => dispatch({ type: 'reset' })} />
+  const simulator = sources.active?.feed.kind === 'simulation' && view && source && (
+    <View style={[styles.section, { borderColor: colors.border }]}>
+      <SectionTitle>Simulator movement</SectionTitle>
+      <View style={styles.options}>
+        {motionOptions.map(option => (
+          <Button
+            key={option.id}
+            label={option.label}
+            testID={'motion-' + option.id}
+            secondary={profile !== option.id}
+            selected={profile === option.id}
+            onPress={() => onProfile(option.id)}
+          />
+        ))}
       </View>
+      <AppText style={[styles.note, { color: colors.secondary }]}>
+        {profile === 'everyday' ? 'Holds, quick turns, and small corrections.'
+          : profile === 'restless' ? 'More frequent and sharper turns.' : 'A steady bearing with slight sensor noise.'}
+      </AppText>
+      <View style={styles.options}>
+        <Button label="Pause samples" onPress={onPause} secondary disabled={view.connection !== 'connected'} />
+        <Button label="Resume samples" onPress={onResume} secondary disabled={view.connection !== 'connected'} />
+      </View>
+      <AppText accessibilityLiveRegion="polite" style={[styles.note, { color: colors.secondary }]}>{readingStatus(view.state, source).label}</AppText>
+      <AppText style={[styles.note, { color: colors.secondary }]}>Pausing samples lets the heading expire while the simulator is connected.</AppText>
+    </View>
+  );
+
+  const about = (
+    <View style={[styles.section, { borderColor: colors.border }]}>
+      <SectionTitle>About</SectionTitle>
+      <DetailRow label="Version" value="0.1.0" />
+      <AppText style={[styles.note, { color: colors.secondary }]}>
+        The presentation tracker is an STM32L476G Discovery connected over USB to a Windows gateway.
+        Work on the XIAO wearable stopped at external magnetometer detection.
+      </AppText>
+      <Button label="Reset appearance" secondary onPress={() => dispatch({ type: 'reset' })} />
+    </View>
+  );
+  const account = <SourceSettings sources={sources} onView={onView} />;
+
+  return (
+    <ScrollView contentContainerStyle={[commonStyles.page, desktop && commonStyles.desktopPage]}
+      keyboardShouldPersistTaps="handled" testID="settings-page">
+      {desktop ? (
+        <View style={styles.desktopColumns} testID="desktop-settings">
+          <View style={styles.desktopSection}>{account}{simulator}</View>
+          <View style={styles.desktopSection}>{appearance}{about}</View>
+        </View>
+      ) : <>{account}{appearance}{simulator}{about}</>}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  desktopColumns: { flexDirection: 'row', gap: 48 },
+  desktopSection: { flex: 1, minWidth: 0, gap: 22 },
   themeOption: { flex: 1, minWidth: 74, borderWidth: 1.5, borderRadius: 10, padding: 7, gap: 10 },
   swatch: { height: 62, borderRadius: 5, padding: 12, justifyContent: 'center', gap: 7 },
   swatchLine: { width: '60%', height: 5, borderRadius: 2 },

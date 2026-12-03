@@ -59,6 +59,7 @@ export function DetailRow({ label, value }: { label: string; value: string }) {
 
 export const commonStyles = StyleSheet.create({
   page: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 28, gap: 22 },
+  desktopPage: { paddingHorizontal: 40, paddingTop: 28, paddingBottom: 40 },
   heading: { fontSize: 30, lineHeight: 38, fontWeight: '700', letterSpacing: -0.8 },
   body: { fontSize: 14, lineHeight: 21 },
   section: { gap: 12 },

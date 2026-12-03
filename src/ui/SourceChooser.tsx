@@ -3,14 +3,16 @@ import type { SourceController } from '../useSources.ts';
 import { AccountForm } from './AccountForm.tsx';
 import { useAppearance } from './AppearanceProvider.tsx';
 import { AppText, Button, commonStyles } from './components.tsx';
+import { useDesktopLayout } from './useDesktopLayout.ts';
 
 export function SignInScreen({ sources }: { sources: SourceController }) {
   const { palette: { colors } } = useAppearance();
+  const desktop = useDesktopLayout();
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
       <ScrollView
-        contentContainerStyle={[commonStyles.page, styles.welcome]}
+        contentContainerStyle={[commonStyles.page, styles.welcome, desktop && styles.desktopForm]}
         keyboardShouldPersistTaps="handled"
         testID="sign-in-screen"
       >
@@ -29,6 +31,7 @@ export function SignInScreen({ sources }: { sources: SourceController }) {
 
 export function SourceChooser({ sources, onView }: { sources: SourceController; onView: () => void }) {
   const { palette: { colors } } = useAppearance();
+  const desktop = useDesktopLayout();
   const devices = sources.account?.devices;
   const loading = sources.pending === 'devices';
   const hasDevices = !!devices?.length;
@@ -36,7 +39,7 @@ export function SourceChooser({ sources, onView }: { sources: SourceController; 
     : hasDevices ? 'Choose a tracker' : 'No trackers available';
 
   return (
-    <ScrollView contentContainerStyle={commonStyles.page} testID="choose-source">
+    <ScrollView contentContainerStyle={[commonStyles.page, desktop && styles.desktopForm]} testID="choose-source">
       <View style={commonStyles.section}>
         <AppText accessibilityRole="header" style={commonStyles.heading}>{title}</AppText>
         {!!sources.error && (
@@ -68,4 +71,5 @@ export function SourceChooser({ sources, onView }: { sources: SourceController; 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   welcome: { paddingTop: 32, gap: 28 },
+  desktopForm: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingTop: 52 },
 });

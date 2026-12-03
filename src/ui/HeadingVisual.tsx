@@ -2,12 +2,15 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useAppearance } from './AppearanceProvider.tsx';
 import { Compass } from './Compass.tsx';
 import { GuyHologram } from './hologram/GuyHologram.tsx';
+import { useDesktopLayout } from './useDesktopLayout.ts';
 
 export function HeadingVisual({ heading, compact = false }: { heading: number | null; compact?: boolean }) {
   const { preferences, Figure = GuyHologram } = useAppearance();
   const { height } = useWindowDimensions();
-  const figureHeight = compact ? Math.max(150, Math.min(210, height * 0.25))
+  const desktop = useDesktopLayout();
+  const narrowHeight = compact ? Math.max(150, Math.min(210, height * 0.25))
     : Math.max(190, Math.min(360, height * 0.40));
+  const figureHeight = desktop ? Math.max(240, Math.min(540, height * 0.63)) : narrowHeight;
 
   return (
     <View style={[styles.visual, { height: figureHeight }]}

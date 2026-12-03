@@ -3,8 +3,11 @@ import { useAppearance } from './AppearanceProvider.tsx';
 import { Compass } from './Compass.tsx';
 import { GuyHologram } from './hologram/GuyHologram.tsx';
 import { useDesktopLayout } from './useDesktopLayout.ts';
+import type { HeadingMode } from '../core/relativeHeading.ts';
 
-export function HeadingVisual({ heading, compact = false }: { heading: number | null; compact?: boolean }) {
+export function HeadingVisual({ heading, compact = false, mode = 'magnetic' }: {
+  heading: number | null; compact?: boolean; mode?: HeadingMode;
+}) {
   const { preferences, Figure = GuyHologram } = useAppearance();
   const { height } = useWindowDimensions();
   const desktop = useDesktopLayout();
@@ -22,7 +25,7 @@ export function HeadingVisual({ heading, compact = false }: { heading: number | 
       )}
       {preferences.layout !== 'figure' && (
         <View style={preferences.layout === 'split' ? styles.splitCompass : styles.fullCompass} testID="compass-widget">
-          <Compass heading={heading} />
+          <Compass heading={heading} mode={mode} />
         </View>
       )}
     </View>

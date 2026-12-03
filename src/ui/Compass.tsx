@@ -1,21 +1,22 @@
 import Svg, { Circle, G, Line, Polygon, Text as SvgText } from 'react-native-svg';
 import { useAppearance } from './AppearanceProvider.tsx';
+import type { HeadingMode } from '../core/relativeHeading.ts';
 
 const DIAL_CENTER = 128;
 const tickAngles = Array.from({ length: 60 }, (_, tickIndex) => tickIndex * 6);
 
 const cardinalPoints = [
-  { letter: 'N', x: 128, y: 50 },
-  { letter: 'E', x: 210, y: 134 },
-  { letter: 'S', x: 128, y: 216 },
-  { letter: 'W', x: 46, y: 134 },
+  { letter: 'N', degrees: '0°', x: 128, y: 50 },
+  { letter: 'E', degrees: '90°', x: 210, y: 134 },
+  { letter: 'S', degrees: '180°', x: 128, y: 216 },
+  { letter: 'W', degrees: '270°', x: 46, y: 134 },
 ];
 
 function rotateAroundDial(angle: number): string {
   return `rotate(${angle} ${DIAL_CENTER} ${DIAL_CENTER})`;
 }
 
-export function Compass({ heading }: { heading: number | null }) {
+export function Compass({ heading, mode = 'magnetic' }: { heading: number | null; mode?: HeadingMode }) {
   const { palette, formatText } = useAppearance();
   const { colors } = palette;
   const ink = colors.accent;
@@ -40,13 +41,13 @@ export function Compass({ heading }: { heading: number | null }) {
         );
       })}
 
-      {cardinalPoints.map(({ letter, x, y }) => (
+      {cardinalPoints.map(({ letter, degrees, x, y }) => (
         <SvgText key={letter} x={x} y={y} textAnchor="middle" fill={ink} fontSize={17}>
-          {formatText(letter)}
+          {formatText(mode === 'relative' ? degrees : letter)}
         </SvgText>
       ))}
 
-      {/* The unrotated needle points north. Headings turn it clockwise. */}
+      {/* Zero is north in magnetic mode, the shared starting direction in relative mode. */}
       {heading !== null && (
         <G transform={rotateAroundDial(heading)}>
           <Polygon points="128,64 140,132 128,125 116,132" fill={ink} />

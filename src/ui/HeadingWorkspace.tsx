@@ -3,16 +3,20 @@ import type { ReactNode } from 'react';
 import { useAppearance } from './AppearanceProvider.tsx';
 import { HeadingVisual } from './HeadingVisual.tsx';
 import { useDesktopLayout } from './useDesktopLayout.ts';
+import type { HeadingMode } from '../core/relativeHeading.ts';
 
-export function HeadingWorkspace({ heading, compact, intro, children }: {
+export function HeadingWorkspace({ heading, compact, intro, children, mode = 'magnetic', referenceId }: {
   heading: number | null;
+  mode?: HeadingMode;
+  referenceId?: string | null;
   compact?: boolean;
   intro?: ReactNode;
   children: ReactNode;
 }) {
   const desktop = useDesktopLayout();
   const { palette: { colors } } = useAppearance();
-  const visual = <HeadingVisual heading={heading} compact={compact} />;
+  // Remount any custom figure on reference changes; never interpolate the reset as a turn.
+  const visual = <HeadingVisual key={`${mode}:${referenceId ?? ''}`} heading={heading} compact={compact} mode={mode} />;
 
   if (!desktop) return <>{intro}{visual}{children}</>;
 

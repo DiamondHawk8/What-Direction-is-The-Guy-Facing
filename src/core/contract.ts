@@ -1,3 +1,6 @@
+import { parseRelative } from './relativeHeading.ts';
+import type { RelativeReading } from './relativeHeading.ts';
+
 // Telemetry timing limits.
 export const STALE_MS = 3_000;
 export const MAX_FUTURE_MS = 2_000;
@@ -19,6 +22,7 @@ export type Telemetry = {
   heading_reference: 'magnetic';
   source: 'simulator' | 'usb_gateway' | 'ble_gateway';
   status: 'ok' | 'uncalibrated' | 'sensor_error';
+  relative?: RelativeReading;
 };
 
 export type GatewayStatus = {
@@ -121,7 +125,13 @@ export function parseTelemetry(payload: string, deviceId: string): Telemetry | n
     return null;
   }
 
-  return v as Telemetry;
+  const sample = { ...v } as Telemetry;
+  const relative = parseRelative(sample);
+  // A malformed extension must not contaminate magnetic viewing, and must not
+  // leave a previous packet's relative angle on screen.
+  delete sample.relative;
+  if (relative) sample.relative = relative;
+  return sample;
 }
 
 // Validates gateway status fields

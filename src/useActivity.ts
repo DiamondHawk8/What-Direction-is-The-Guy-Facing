@@ -9,7 +9,14 @@ export function useActivity(view: Snapshot | null, scope: number, kind: FeedKind
 
   useEffect(() => {
     setSession(previous => {
-      const selected = previous.scope === scope ? previous : beginActivitySession(scope, kind);
+      const sameScope = previous.scope === scope;
+      const selected = sameScope ? previous : beginActivitySession(scope, kind);
+      const sample = view?.sample;
+      // A simulator can keep running when the account changes. Wait for its next sample.
+      if (!sameScope && sample && sample.session_id === previous.activity.lastSession &&
+          sample.seq === previous.activity.lastSequence) {
+        return selected;
+      }
       return view ? observeActivity(selected, view) : selected;
     });
   }, [kind, scope, view?.sample, view?.state]);

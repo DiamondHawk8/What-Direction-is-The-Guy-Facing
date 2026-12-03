@@ -8,22 +8,23 @@ test('source labels distinguish a local simulator, remote simulation, and device
   assert.equal(describeSource('simulation').badge, 'SIMULATOR');
   assert.equal(describeSource('mqtt').badge, 'MQTT');
   assert.equal(readingStatus('LIVE', describeSource('mqtt', 'simulator')).label, 'Live simulation');
-  assert.equal(readingStatus('LIVE', describeSource('mqtt', 'usb_gateway')).label, 'Live device');
+  assert.equal(readingStatus('LIVE', describeSource('mqtt', 'usb_gateway')).label, 'Live');
   assert.equal(describeSource('mqtt', 'ble_gateway').label, 'BLE gateway over MQTT');
 });
 
 test('activity labels preserve mixed provenance rather than relabeling old simulated data as real', () => {
   let activity = emptyActivity();
-  activity = recordActivity(activity, { session_id: 'a', seq: 0, heading_deg: 0, status: 'ok', source: 'simulator' });
+  const reading = { session_id: 'a', seq: 0, heading_deg: 0, status: 'ok', measured_at: '2026-11-25T12:00:00.000Z' };
+  activity = recordActivity(activity, { ...reading, source: 'simulator' });
   assert.equal(activitySourceLabel(activity, 'mqtt'), 'Simulated readings');
-  activity = recordActivity(activity, { session_id: 'a', seq: 1, heading_deg: 0, status: 'ok', source: 'usb_gateway' });
+  activity = recordActivity(activity, { ...reading, seq: 1, source: 'usb_gateway' });
   assert.equal(activitySourceLabel(activity, 'mqtt'), 'Mixed simulated and device readings');
 });
 
 test('bearing display wraps rounding at north without showing 360 degrees', () => {
-  assert.equal(formatHeading(359.99), '0.0');
-  assert.equal(formatHeading(359.9), '359.9');
-  assert.equal(formatHeading(0), '0.0');
+  assert.equal(formatHeading(359.99), '0');
+  assert.equal(formatHeading(359.4), '359');
+  assert.equal(formatHeading(0), '0');
   assert.equal(directionName(359.99), 'North');
   assert.equal(directionName(22.49), 'North');
   assert.equal(directionName(22.5), 'Northeast');
@@ -46,6 +47,6 @@ test('fresh simulation is explicitly labeled and unavailable states never claim 
     const status = readingStatus(state);
     assert.notEqual(status.tone, 'positive');
     assert.doesNotMatch(status.label, /live/i);
-    assert.ok(status.description);
+    assert.ok(status.label);
   }
 });

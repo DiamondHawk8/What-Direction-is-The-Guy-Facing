@@ -35,7 +35,7 @@ export function SettingsScreen({ view, source, sources, onView }: SettingsProps)
   const { colors } = palette;
   return (
     <ScrollView contentContainerStyle={commonStyles.page} keyboardShouldPersistTaps="handled" testID="settings-page">
-      <SourceSettings sources={sources} view={view} onView={onView} />
+      <SourceSettings sources={sources} onView={onView} />
       <View style={commonStyles.section}>
         <SectionTitle>Appearance</SectionTitle>
         <View style={styles.options}>
@@ -106,11 +106,11 @@ export function SettingsScreen({ view, source, sources, onView }: SettingsProps)
       </View>}
 
       <View style={[styles.section, { borderColor: colors.border }]}>
-        <SectionTitle>About this prototype</SectionTitle>
+        <SectionTitle>About</SectionTitle>
         <DetailRow label="Version" value="0.1.0" />
-        <DetailRow label="Source" value={source?.label ?? 'No source selected'} />
         <AppText style={[styles.note, { color: colors.secondary }]}>
-          Swipe left or right to change pages, or use the bottom tabs. Appearance choices last for this app session only.
+          The presentation tracker is an STM32L476G Discovery connected over USB to a Windows gateway.
+          Work on the XIAO wearable stopped at external magnetometer detection.
         </AppText>
         <Button label="Reset appearance" secondary onPress={() => dispatch({ type: 'reset' })} />
       </View>

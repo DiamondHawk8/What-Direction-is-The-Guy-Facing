@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { AccountApiError } from '../src/accounts/api.ts';
+import { AccountApiError, THE_GUY_DEVICE_ID } from '../src/accounts/api.ts';
 import { SIMULATOR_ID, SourceSession } from '../src/accounts/session.ts';
 import { topics } from '../src/core/contract.ts';
 import { ViewerEngine } from '../src/core/viewer.ts';
@@ -10,6 +10,7 @@ import { SimulatorFeed } from '../src/sources/simulator.ts';
 
 const tracker = { id: 'the-guy-001', name: 'The Guy', role: 'viewer' };
 const otherTracker = { id: 'other-device', name: 'Spare tracker', role: 'owner' };
+const theGuy = { id: THE_GUY_DEVICE_ID, name: 'The Guy', role: 'viewer' };
 const user = { id: '11111111-1111-4111-8111-111111111111', login: 'viewer' };
 const clock = () => ({ wallMs: Date.now(), monoMs: performance.now() });
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -82,6 +83,62 @@ test('cold launch has no active feed and the simulator works without an API', t 
   assert.equal(live.state, 'LIVE');
   assert.equal(live.sample.source, 'simulator');
   session.disconnect();
+  assert.equal(session.getSnapshot().active, null);
+});
+
+test('sign-in autoconnects to the sole authorized The Guy once and waits for telemetry', async t => {
+  const { api, session, signIn, clients, observe } = setup(t);
+  const devices = Promise.withResolvers();
+  api.devices = () => devices.promise;
+  const signedIn = signIn();
+  await flush();
+  assert.equal(session.getSnapshot().active, null);
+  devices.resolve([theGuy]);
+  await signedIn;
+  const active = session.getSnapshot().active;
+  assert.equal(active.deviceId, THE_GUY_DEVICE_ID);
+  const view = observe(THE_GUY_DEVICE_ID);
+  await flush();
+  clients[0].emit('connect');
+  assert.equal(view().state, 'WAITING');
+
+  await session.refreshDevices();
+  assert.equal(session.getSnapshot().active, active);
+  session.disconnect();
+  await session.refreshDevices();
+  assert.equal(session.getSnapshot().active, null);
+  assert.equal(clients[0].ended, true);
+  assert.equal(clients.length, 1);
+  assert.equal(session.connectDevice(THE_GUY_DEVICE_ID), true);
+});
+
+test('multiple devices or an initially empty list require a deliberate choice', async t => {
+  const { api, session, signIn } = setup(t);
+  api.devices = async () => [theGuy, otherTracker];
+  await signIn();
+  assert.equal(session.getSnapshot().active, null);
+  api.devices = async () => [theGuy];
+  await session.refreshDevices();
+  assert.equal(session.getSnapshot().active, null);
+
+  await session.signOut();
+  api.devices = async () => [];
+  await signIn();
+  assert.deepEqual(session.getSnapshot().account.devices, []);
+  api.devices = async () => [theGuy];
+  await session.refreshDevices();
+  assert.equal(session.getSnapshot().active, null);
+});
+
+test('disconnect cancels the sign-in autoconnect while the device list is loading', async t => {
+  const { api, session, signIn } = setup(t);
+  const pending = Promise.withResolvers();
+  api.devices = () => pending.promise;
+  const signedIn = signIn();
+  await flush();
+  session.disconnect();
+  pending.resolve([theGuy]);
+  await signedIn;
   assert.equal(session.getSnapshot().active, null);
 });
 
@@ -206,7 +263,7 @@ test('account expiry clears the session without changing the simulator selection
   t.mock.timers.tick(60_000);
   assert.equal(session.getSnapshot().account, null);
   assert.equal(session.getSnapshot().active, active);
-  assert.equal(session.getSnapshot().scope, scope);
+  assert.equal(session.getSnapshot().scope, scope + 1);
   assert.match(session.getSnapshot().error, /Sign in again/);
 });
 

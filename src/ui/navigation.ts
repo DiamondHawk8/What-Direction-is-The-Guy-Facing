@@ -2,6 +2,7 @@ import type { IconName } from './Icon.tsx';
 
 export const tabs: { id: IconName; label: string }[] = [
   { id: 'viewer', label: 'Viewer' },
+  { id: 'challenge', label: 'Challenge' },
   { id: 'activity', label: 'Activity' },
   { id: 'settings', label: 'Settings' },
 ];

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { THE_GUY_DEVICE_ID } from '../accounts/api.ts';
-import type { Snapshot } from '../core/viewer.ts';
 import type { SourceController } from '../useSources.ts';
 import { useAppearance } from './AppearanceProvider.tsx';
 import { AccountForm } from './AccountForm.tsx';
@@ -9,9 +8,8 @@ import { AppText, Button, commonStyles, SectionTitle } from './components.tsx';
 import { DeviceSharing } from './DeviceSharing.tsx';
 import { DeviceViewers } from './DeviceViewers.tsx';
 
-export function SourceSettings({ sources, view, onView }: {
+export function SourceSettings({ sources, onView }: {
   sources: SourceController;
-  view: Snapshot | null;
   onView: () => void;
 }) {
   const { palette } = useAppearance();
@@ -23,15 +21,15 @@ export function SourceSettings({ sources, view, onView }: {
   return (
     <View style={[styles.panel, { borderColor: colors.border }]} testID="source-settings">
       <SectionTitle>Source & devices</SectionTitle>
-      <AppText accessibilityLiveRegion="polite" style={[styles.note, { color: colors.secondary }]}>
-        {active && view ? active.name + ' · ' + view.connection : 'No source selected'}
-      </AppText>
       <View style={commonStyles.buttonRow}>
-        <Button label="Use local simulator" secondary disabled={active?.feed.kind === 'simulation'} onPress={() => {
+        {active?.feed.kind !== 'simulation' && <Button label="Try a simulation" secondary onPress={() => {
           sources.useSimulator();
           onView();
-        }} />
-        {active && <Button label="Disconnect source" secondary onPress={sources.disconnect} />}
+        }} />}
+        {active && <Button label="Disconnect" secondary onPress={() => {
+          sources.disconnect();
+          onView();
+        }} />}
       </View>
 
       {account ? (
@@ -59,7 +57,7 @@ export function SourceSettings({ sources, view, onView }: {
             <View key={device.id} style={[styles.device, { borderColor: colors.border }]}>
               <AppText style={styles.deviceName}>{device.name}</AppText>
               <AppText style={[styles.note, { color: colors.secondary }]}>
-                {device.id} · {device.role === 'owner' ? 'Owner' : device.id === THE_GUY_DEVICE_ID ? 'Viewer' : 'Shared viewer'}
+                {device.role === 'owner' ? 'Owner' : device.id === THE_GUY_DEVICE_ID ? 'Viewer' : 'Shared viewer'}
               </AppText>
               <View style={commonStyles.buttonRow}>
                 <Button label={'View ' + device.name} disabled={pending !== null} onPress={() => {
@@ -86,7 +84,6 @@ export function SourceSettings({ sources, view, onView }: {
       ) : <AccountForm sources={sources} />}
 
       {!!sources.error && <AppText accessibilityRole="alert" style={[styles.note, { color: colors.error }]}>{sources.error}</AppText>}
-      {!!view?.detail && <AppText style={[styles.note, { color: colors.secondary }]}>{view.detail}</AppText>}
     </View>
   );
 }

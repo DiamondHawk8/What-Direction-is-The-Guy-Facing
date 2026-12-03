@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { tabs, tabAfterSwipe } from '../src/ui/navigation.ts';
 
 test('the bottom bar contains only the main app pages', () => {
-  assert.deepEqual(tabs.map(tab => tab.id), ['viewer', 'activity', 'settings']);
+  assert.deepEqual(tabs.map(tab => tab.id), ['viewer', 'challenge', 'activity', 'settings']);
 });
 
 test('horizontal swipes switch pages and stop at each end', () => {
   assert.equal(tabAfterSwipe(0, -100, 5), 1);
   assert.equal(tabAfterSwipe(2, 100, 5), 1);
   assert.equal(tabAfterSwipe(0, 100, 0), 0);
-  assert.equal(tabAfterSwipe(2, -100, 0), 2);
+  assert.equal(tabAfterSwipe(3, -100, 0), 3);
 });
 
 test('vertical scrolling and short gestures do not change pages', () => {

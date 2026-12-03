@@ -1,10 +1,12 @@
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { ReactNode } from 'react';
 import Svg, { Line, Polyline } from 'react-native-svg';
-import type { Activity } from '../core/activity.ts';
+import type { Activity, HeadingFrame } from '../core/activity.ts';
 import { DIRECTION_LABELS, favoriteDirection } from '../core/activity.ts';
 import { useAppearance } from './AppearanceProvider.tsx';
 import { AppText, Button, commonStyles, SectionTitle } from './components.tsx';
+import { HeadingReplay } from './HeadingReplay.tsx';
 
 function HistoryChart({ headings }: { headings: number[] }) {
   const { palette } = useAppearance();
@@ -28,18 +30,26 @@ function HistoryChart({ headings }: { headings: number[] }) {
   );
 }
 
-export function ActivityScreen({ activity, sourceLabel, deviceId, collecting, onToggleCollection, onReset, renderDetails = details => details }: {
+export function ActivityScreen({ activity, sourceLabel, collecting, onToggleCollection, onReset, onBackToLive, renderDetails = details => details }: {
   activity: Activity;
   sourceLabel: string;
-  deviceId: string;
   collecting: boolean;
   onToggleCollection?: () => void;
   onReset: () => void;
+  onBackToLive: () => void;
   renderDetails?: (details: ReactNode) => ReactNode;
 }) {
   const { palette } = useAppearance();
   const { colors } = palette;
-  const source = <AppText style={[commonStyles.body, { color: colors.secondary }]}>{deviceId} · {sourceLabel}</AppText>;
+  const [replay, setReplay] = useState<HeadingFrame[] | null>(null);
+  const source = <AppText style={[commonStyles.body, { color: colors.secondary }]}>{sourceLabel}</AppText>;
+
+  if (replay && collecting) {
+    return <HeadingReplay frames={replay} onBackToLive={() => {
+      setReplay(null);
+      onBackToLive();
+    }} />;
+  }
 
   if (!collecting) {
     return (
@@ -76,6 +86,8 @@ export function ActivityScreen({ activity, sourceLabel, deviceId, collecting, on
         <AppText style={[commonStyles.body, { color: colors.secondary }]}>Waiting for usable readings. Expired or unavailable readings are not counted.</AppText>
       )}
 
+      {activity.recent.length > 1 && <Button label="Replay recent headings" onPress={() => setReplay(activity.recent)} />}
+
       {renderDetails(
         <>
           <View style={commonStyles.section}>
@@ -99,8 +111,8 @@ export function ActivityScreen({ activity, sourceLabel, deviceId, collecting, on
           <View style={commonStyles.section}>
             <SectionTitle>Last 60 readings</SectionTitle>
             {activity.recent.length > 1 ? (
-              <View accessible accessibilityLabel={'Heading history, ' + activity.recent.length + ' readings, latest ' + activity.recent.at(-1)?.toFixed(1) + ' degrees.'}>
-                <HistoryChart headings={activity.recent} />
+              <View accessible accessibilityLabel={'Heading history, ' + activity.recent.length + ' readings, latest ' + activity.recent.at(-1)?.heading.toFixed(1) + ' degrees.'}>
+                <HistoryChart headings={activity.recent.map(frame => frame.heading)} />
               </View>
             ) : <AppText style={commonStyles.body}>Waiting for more readings.</AppText>}
             <View style={styles.sectionRow}>

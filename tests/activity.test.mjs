@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyActivity, recordActivity, favoriteDirection, HISTORY_LIMIT } from '../src/core/activity.ts';
+import { emptyActivity, recordActivity, favoriteDirection, HISTORY_LIMIT, replayDelay } from '../src/core/activity.ts';
 import { beginActivitySession, observeActivity, setActivityCollection } from '../src/core/activity.ts';
 
 const sample = (seq, heading_deg, patch = {}) => ({
-  session_id: 'a', seq, heading_deg, status: 'ok', source: 'simulator', ...patch,
+  session_id: 'a', seq, heading_deg, status: 'ok', source: 'simulator',
+  measured_at: new Date(1_760_000_000_000 + seq * 200).toISOString(), ...patch,
 });
 
 test('activity counts accepted samples once and treats north as one sector', () => {
@@ -32,6 +33,18 @@ test('history stays bounded and a reset leaves a genuine empty state', () => {
   assert.equal(activity.recent.length, HISTORY_LIMIT);
   assert.equal(activity.samples, 100);
   assert.equal(favoriteDirection(emptyActivity()), '—');
+});
+
+test('replay frames preserve measured timing and distinguish simulation from USB readings', () => {
+  const first = recordActivity(emptyActivity(), sample(0, 350));
+  const next = recordActivity(first, sample(1, 20, { source: 'usb_gateway' }));
+  assert.deepEqual(next.recent, [
+    { heading: 350, measuredAtMs: 1_760_000_000_000, source: 'simulator' },
+    { heading: 20, measuredAtMs: 1_760_000_000_200, source: 'usb_gateway' },
+  ]);
+  assert.equal(replayDelay(...next.recent), 200);
+  const afterGap = recordActivity(next, sample(100, 90));
+  assert.equal(replayDelay(...afterGap.recent.slice(-2)), 1_200);
 });
 
 test('MQTT activity starts off, records only after opt-in, and clears when stopped', () => {

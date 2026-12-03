@@ -1,0 +1,35 @@
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useAppearance } from './AppearanceProvider.tsx';
+import { Compass } from './Compass.tsx';
+import { GuyHologram } from './hologram/GuyHologram.tsx';
+
+export function HeadingVisual({ heading, compact = false }: { heading: number | null; compact?: boolean }) {
+  const { preferences } = useAppearance();
+  const { height } = useWindowDimensions();
+  const figureHeight = compact ? Math.max(150, Math.min(210, height * 0.25))
+    : Math.max(190, Math.min(360, height * 0.40));
+
+  return (
+    <View style={[styles.visual, { height: figureHeight }]}
+      aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {preferences.layout !== 'compass' && (
+        <View style={preferences.layout === 'split' ? styles.splitFigure : styles.fullFigure} testID="guy-hologram">
+          <GuyHologram heading={heading} />
+        </View>
+      )}
+      {preferences.layout !== 'figure' && (
+        <View style={preferences.layout === 'split' ? styles.splitCompass : styles.fullCompass} testID="compass-widget">
+          <Compass heading={heading} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  visual: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  fullFigure: { width: '100%', height: '100%' },
+  fullCompass: { height: '95%', aspectRatio: 1, maxWidth: '100%' },
+  splitFigure: { width: '64%', height: '100%' },
+  splitCompass: { width: '36%', aspectRatio: 1 },
+});

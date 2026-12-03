@@ -1,4 +1,4 @@
-import { AccountApiError } from './api.ts';
+import { AccountApiError, THE_GUY_DEVICE_ID } from './api.ts';
 import type { AccountApi, AccountDevice, SignedInAccount } from './api.ts';
 import { ConnectionSetupError } from '../sources/connection.ts';
 import { MqttFeed } from '../sources/mqtt.ts';
@@ -35,6 +35,7 @@ export class SourceSession {
   private listeners = new Set<() => void>();
   private request: AbortController | null = null;
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoConnectAfterSignIn = false;
 
   constructor(
     entryApi: AccountApi | null,
@@ -65,10 +66,14 @@ export class SourceSession {
   }
 
   useSimulator = () => {
+    this.autoConnectAfterSignIn = false;
     this.select({ feed: this.simulator, deviceId: SIMULATOR_ID, name: 'Local simulator' });
   };
 
-  disconnect = () => { this.select(null); };
+  disconnect = () => {
+    this.autoConnectAfterSignIn = false;
+    this.select(null);
+  };
 
   private beginRequest(pending: Exclude<Pending, null>, error = ''): AbortController {
     this.request?.abort();
@@ -92,8 +97,13 @@ export class SourceSession {
     this.request?.abort();
     this.request = null;
     this.clearExpiryTimer();
-    if (this.state.active?.feed.kind === 'mqtt') this.select(null);
-    this.update({ account: null, pending: null, error });
+    this.autoConnectAfterSignIn = false;
+    let active = this.state.active;
+    if (active?.feed.kind === 'mqtt') {
+      active.feed.stop();
+      active = null;
+    }
+    this.update({ active, scope: this.state.scope + 1, account: null, pending: null, error });
   }
 
   private clearExpiryTimer(): void {
@@ -116,6 +126,7 @@ export class SourceSession {
 
   authenticate = async (login: string, password: string, action: SignInAction): Promise<void> => {
     if (!this.entryApi || this.state.account || this.state.pending) return;
+    this.autoConnectAfterSignIn = true;
     const request = this.beginRequest(action);
     try {
       if (action === 'register') {
@@ -125,7 +136,7 @@ export class SourceSession {
       const signedIn = await this.entryApi.login(login, password, request.signal);
       if (!this.isCurrent(request)) return;
       const account = { ...signedIn, devices: null };
-      this.update({ account, pending: 'devices' });
+      this.update({ account, scope: this.state.scope + 1, pending: 'devices' });
       if (this.checkSessionExpiry()) await this.loadDevices(account, request);
     } catch (reason) {
       if (!this.isCurrent(request)) return;
@@ -152,6 +163,12 @@ export class SourceSession {
       this.update({ error: lostAccessMessage });
     }
     this.update({ account: { ...account, devices } });
+    // Consume the sign-in choice on the first device list. Refresh never revives a disconnected source.
+    const autoConnect = this.autoConnectAfterSignIn;
+    this.autoConnectAfterSignIn = false;
+    if (autoConnect && devices.length === 1 && devices[0].id === THE_GUY_DEVICE_ID) {
+      this.connectDevice(THE_GUY_DEVICE_ID);
+    }
   }
 
   refreshDevices = async (message = ''): Promise<void> => {
@@ -171,6 +188,7 @@ export class SourceSession {
     const { account } = this.state;
     const device = account?.devices?.find(item => item.id === deviceId);
     if (!account || !device || !this.checkSessionExpiry()) return false;
+    this.autoConnectAfterSignIn = false;
 
     const feed = new MqttFeed(device.id, async signal => {
       const stillSelected = () => !signal.aborted && this.state.active?.feed === feed &&

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { ACCOUNT_LOGIN } from '../accounts/api.ts';
 import type { SourceController } from '../useSources.ts';
 import { AppText, Button, commonStyles, SectionTitle } from './components.tsx';
 import { ConnectionField } from './ConnectionField.tsx';
@@ -9,7 +10,7 @@ export function AccountForm({ sources }: { sources: SourceController }) {
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const busy = sources.pending !== null;
-  const validLogin = creating ? /^[a-z0-9][a-z0-9._-]{2,63}$/i.test(login.trim()) : Boolean(login.trim());
+  const validLogin = creating ? ACCOUNT_LOGIN.test(login.trim().toLowerCase()) : Boolean(login.trim());
   const canSubmit = !busy && validLogin && password.length >= (creating ? 12 : 1);
 
   function submit() {
@@ -34,13 +35,13 @@ export function AccountForm({ sources }: { sources: SourceController }) {
 
   return (
     <View style={commonStyles.section} testID="account-form">
-      <SectionTitle>{creating ? 'New account' : 'Account'}</SectionTitle>
+      <SectionTitle>{creating ? 'Create a free account' : 'Sign in'}</SectionTitle>
       {creating && (
         <AppText style={commonStyles.body}>
           Use 3 to 64 letters, digits, dots, underscores, or hyphens for your login. Use at least 12 characters for your password.
         </AppText>
       )}
-      <ConnectionField label="Login" value={login} onChange={setLogin} maximum={80} autoComplete="username" editable={!busy} />
+      <ConnectionField label="Username" value={login} onChange={setLogin} maximum={80} autoComplete="username" editable={!busy} />
       <ConnectionField
         label="Password"
         value={password}
@@ -54,7 +55,7 @@ export function AccountForm({ sources }: { sources: SourceController }) {
       <View style={commonStyles.buttonRow}>
         <Button label={buttonLabel} onPress={submit} disabled={!canSubmit} />
         <Button
-          label={creating ? 'Back to sign-in' : 'Create an account'}
+          label={creating ? 'Back to sign-in' : 'Create free account'}
           onPress={changeMode}
           disabled={busy}
           secondary

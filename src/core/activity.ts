@@ -5,10 +5,12 @@ import type { FeedKind } from '../sources/types.ts';
 export const DIRECTION_LABELS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const HISTORY_LIMIT = 60;
 
+export type HeadingFrame = { heading: number; measuredAtMs: number; source: Telemetry['source'] };
+
 export type Activity = {
   samples: number;
   bins: number[];
-  recent: number[];
+  recent: HeadingFrame[];
   lastSession: string | null;
   lastSequence: number;
   sources: Record<Telemetry['source'], number>;
@@ -52,11 +54,18 @@ export function recordActivity(activity: Activity, sample: Telemetry): Activity 
   return {
     samples: activity.samples + 1,
     bins,
-    recent: [...activity.recent, sample.heading_deg].slice(-HISTORY_LIMIT),
+    recent: [...activity.recent, {
+      heading: sample.heading_deg, measuredAtMs: Date.parse(sample.measured_at), source: sample.source,
+    }].slice(-HISTORY_LIMIT),
     lastSession: sample.session_id,
     lastSequence: sample.seq,
     sources: { ...activity.sources, [sample.source]: activity.sources[sample.source] + 1 },
   };
+}
+
+export function replayDelay(current: HeadingFrame, next: HeadingFrame): number {
+  // Preserve the cadence of the turn and skip long periods between connections.
+  return Math.max(80, Math.min(1_200, next.measuredAtMs - current.measuredAtMs));
 }
 
 export function favoriteDirection(activity: Activity): string {

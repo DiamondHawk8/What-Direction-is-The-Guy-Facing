@@ -25,8 +25,10 @@ export type Snapshot = {
   ageMs: number | null;
   deviceId: string;
   connection: ConnectionState;
+  connectionGeneration: number;
   detail: string;
   sample: Telemetry | null;
+  lastUsableAt: string | null;
   gateway: GatewayStatus | null;
   gatewayRetained: boolean;
   rejected: number;
@@ -44,6 +46,7 @@ export class ViewerEngine {
   readonly deviceId: string;
   private readonly topic: ReturnType<typeof topics>;
   private connection: ConnectionState = 'disconnected';
+  private connectionGeneration = 0;
   private detail = 'Choose a source to begin.';
   private current: TimedSample | null = null;
   private lastGood: TimedSample | null = null;
@@ -67,6 +70,7 @@ export class ViewerEngine {
   /** Applies a connection, status, or telemetry event to the viewer state. */
   ingest(event: FeedEvent, now: Clock): void {
     if (event.type === 'connection') {
+      if (event.state === 'connecting') this.connectionGeneration++;
       this.connection = event.state;
       this.detail = event.detail ?? '';
 
@@ -237,8 +241,10 @@ export class ViewerEngine {
       ageMs,
       deviceId: this.deviceId,
       connection: this.connection,
+      connectionGeneration: this.connectionGeneration,
       detail: this.detail,
       sample: this.current?.sample ?? null,
+      lastUsableAt: this.lastGood?.sample.measured_at ?? null,
       gateway: this.gateway,
       gatewayRetained: this.gatewayRetained,
       rejected: this.rejected,

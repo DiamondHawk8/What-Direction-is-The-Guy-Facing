@@ -1,8 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { fetch as expoFetch } from 'expo/fetch';
 import { AccountApi } from './accounts/api.ts';
+import { desktopAccountFetch } from './accounts/desktop.ts';
 import { SIMULATOR_ID, SourceSession } from './accounts/session.ts';
 import { createMqttClient } from './sources/mqttClient.ts';
 import { SimulatorFeed } from './sources/simulator.ts';
@@ -12,7 +13,9 @@ function configuredApi(): AccountApi | null {
   const url = process.env.EXPO_PUBLIC_API_BASE_URL;
   if (!url) return null;
   try {
-    return new AccountApi(url, null, expoFetch);
+    const useDesktopRelay = Platform.OS === 'web' && process.env.EXPO_PUBLIC_WDITGF_DESKTOP === '1';
+    const request = useDesktopRelay ? desktopAccountFetch(url, window.location.origin, expoFetch) : expoFetch;
+    return new AccountApi(url, null, request);
   } catch {
     return null;
   }
